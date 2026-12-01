@@ -1530,6 +1530,8 @@ function formLocal(l) {
   function montarSelects() {
     const B = App.base;
     const locaisAtivos = B.locais.filter(l => l.ativo);
+    // Guarda o que estava escolhido nos filtros (sem isso, depois de cada lançamento voltava para "Todos").
+    const manter = ['saldoLocal', 'hLocal', 'trDestino', 'hEpi'].map(id => [id, $(id).value]);
     $('saldoLocal').innerHTML = '<option value="">Todos os locais</option>' + locaisAtivos.map(l => '<option value="' + l.id + '">' + esc(l.nome) + '</option>').join('');
     $('hLocal').innerHTML = '<option value="">Todos</option>' + B.locais.map(l => '<option value="' + l.id + '">' + esc(l.nome) + '</option>').join('');
     $('trDestino').innerHTML = '<option value="">— escolha —</option>' + locaisAtivos.filter(l => l.tipo === 'Fazenda').map(l => '<option value="' + l.id + '">' + esc(l.nome) + '</option>').join('');
@@ -1539,6 +1541,7 @@ function formLocal(l) {
     if (!$('enData').value) $('enData').value = B.hoje;
     const locEn = $('enLocal').value || 'ESC';
     $('enLocal').innerHTML = locaisAtivos.map(l => '<option value="' + l.id + '"' + (l.id === locEn ? ' selected' : '') + '>' + esc(l.nome) + '</option>').join('');
+    manter.forEach(([id, v]) => { if (v && Array.from($(id).options).some(o => o.value === v)) $(id).value = v; });
     montarFuncionarios();
     document.querySelectorAll('#entItens .item, #trItens .item').forEach(div => {
       const sel = div.querySelector('select.epi');

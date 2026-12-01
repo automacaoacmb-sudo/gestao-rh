@@ -2719,13 +2719,13 @@ async function iniciar() {
     Object.assign(CacheTela, copia.telas || {});
     Local.dados = copia.dados;
     App.aplicarDados(Object.assign({ local: true }, copia.dados));
-    App.mostrar('home');
+    App.mostrar('home'); irDoLink();
     executarFundo('carregarTudo').then(r => { App.aplicarDados(r); preCarregarTelas(); }).catch(() => { });
     return;
   }
   // Primeira vez neste aparelho (ou depois de entrar): espera o servidor. Uma chamada só: base + módulos.
   try { App.aplicarDados(await executar('carregarTudo')); } catch (e) { return; }
-  App.mostrar('home');
+  App.mostrar('home'); irDoLink();
   preCarregarTelas();
 }
 
@@ -2738,6 +2738,14 @@ function atualizarPorTras() {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') atualizarPorTras(); });
 setInterval(() => { if (document.visibilityState === 'visible') atualizarPorTras(); }, 5 * 60000); // e a cada 5 minutos com a tela aberta
+
+/** Link com destino (ex.: o botão do e-mail diário abre ...#pendencias): depois do login, vai direto para a tela. */
+function irDoLink() {
+  const alvo = decodeURIComponent((location.hash || '').slice(1));
+  if (!alvo) return;
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { }
+  irPara(alvo);
+}
 
 /** Depois de entrar: busca por trás as telas que vão ao servidor, uma de cada vez (sem atrapalhar quem está usando). */
 async function preCarregarTelas() {

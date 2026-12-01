@@ -481,8 +481,8 @@ function criarPadAssinatura(caixa) {
   <!-- INÍCIO: escolha do módulo -->
   <section class="tela escondido" id="tela-home">
     <div class="resumo" id="homeStats"></div>
-    <div class="duas-col">
-      <div class="cartao"><h2>Módulos do sistema</h2><div class="modulos" id="listaModulos"></div></div>
+    <div id="homeCols">
+      <div class="cartao escondido" id="homeFazendas"></div>
       <div class="cartao"><h2>Acesso rápido</h2><div class="rapidos" id="homeRapidos"></div></div>
     </div>
   </section>
@@ -989,28 +989,62 @@ const App = {
     const ativos = B.funcionarios.filter(f => f.status !== 'Inativo');
     const stat = (alvo, rot, ico, valor, rodape, alerta) => '<div class="cartao stat" data-alvo="' + alvo + '"><div class="stat-top">' + rot + ' <span class="stat-icon">' + ico + '</span></div>' +
       '<b>' + valor + '</b><small' + (alerta ? ' style="color:var(--alerta)"' : '') + '>' + rodape + '</small></div>';
-    let h = stat(B.pode.cadastros ? 'gerais:funcionarios' : 'home', 'Funcionários ativos', '♙', ativos.length, 'em ' + new Set(ativos.map(f => f.local)).size + ' local(is) de trabalho');
+    const P = B.painel; // indicadores do Administrador (só o master recebe)
     const pe = B.pendencias || { total: 0, vermelhas: 0 };
-    h += stat('pendencias', 'Pendências', '⚑', pe.total, pe.vermelhas ? pe.vermelhas + ' de risco (resolver primeiro)' : pe.total ? 'cadastros a completar' : 'tudo em dia', pe.vermelhas > 0);
-    h += stat('assinaturas', 'Assinaturas pendentes', '✍', B.assinaturasPendentes, B.assinaturasPendentes ? 'aguardando assinatura' : 'nada pendente', B.assinaturasPendentes > 0);
     const r = temMod('epi') && App.modulos.epi && App.modulos.epi.resumo ? App.modulos.epi.resumo() : null;
-    if (r) h += stat('epi-inicio', 'EPIs em estoque', '▣', fmt(r.total), r.baixo ? r.baixo + ' abaixo do mínimo' : r.itens + ' EPI(s) cadastrado(s)', r.baixo > 0);
-    if (r) h += stat('epi-inicio', 'Trocas de EPI', '↻', r.trocas, r.trocasVencidas ? r.trocasVencidas + ' vencida(s)' : r.trocas ? 'vencendo em até 15 dias' : 'nada vencendo', r.trocas > 0);
+    // Ocupação dos alojamentos (total e por local), a partir dos ambientes
+    const ocupLocal = {}; let vagas = 0, ocup = 0;
     if (temMod('dorm')) {
-      const A = B.ambientes; let vagas = 0;
-      A.quartos.filter(q => q.ativo && A.moradias.some(m => m.id === q.moradia && m.ativo)).forEach(q => { vagas += q.vagas; });
-      const ocup = A.ocupacoes.filter(o => o.tipo === 'Alojamento').length;
-      h += stat('dorm-painel', 'Ocupação dos alojamentos', '▥', vagas ? Math.round(ocup * 100 / vagas) + '%' : '—', ocup + ' de ' + vagas + ' vagas · ' + A.ocupacoes.filter(o => o.tipo === 'Casa').length + ' em casas');
+      const A = B.ambientes;
+      A.quartos.filter(q => q.ativo).forEach(q => {
+        const m = A.moradias.find(x => x.id === q.moradia && x.ativo); if (!m) return;
+        vagas += q.vagas; (ocupLocal[m.local] = ocupLocal[m.local] || { vagas: 0, ocup: 0 }).vagas += q.vagas;
+      });
+      A.ocupacoes.filter(o => o.tipo === 'Alojamento').forEach(o => { ocup++; (ocupLocal[o.local] = ocupLocal[o.local] || { vagas: 0, ocup: 0 }).ocup++; });
+    }
+    const pct = (a, b) => (b ? Math.round(a * 100 / b) + '%' : '—');
+    let h = '';
+    if (P) {
+      h += stat('pendencias', 'Funcionários em dia', '✓', pct(P.emDia, P.ativos), P.emDia + ' de ' + P.ativos + ' sem pendência de risco', P.emDia < P.ativos);
+      h += stat('pendencias', 'Pendências', '⚑', pe.total, pe.vermelhas ? pe.vermelhas + ' de risco (resolver primeiro)' : pe.total ? 'cadastros a completar' : 'tudo em dia', pe.vermelhas > 0);
+      const S = P.assinaturas;
+      h += stat('assinaturas', 'Assinaturas pendentes', '✍', S.pendentes, (S.atrasadas ? S.atrasadas + ' há mais de 7 dias · ' : '') + S.semana + ' assinada(s) na semana', S.atrasadas > 0);
+      if (r) {
+        const alertas = r.baixo + r.trocasVencidas + P.cas.vencidos;
+        const partes = [r.baixo ? r.baixo + ' abaixo do mínimo' : '', r.trocasVencidas ? r.trocasVencidas + ' troca(s) vencida(s)' : r.trocas ? r.trocas + ' troca(s) em 15 dias' : '',
+          P.cas.vencidos ? P.cas.vencidos + ' CA(s) vencido(s)' : P.cas.vencendo ? P.cas.vencendo + ' CA(s) vencendo' : ''].filter(Boolean);
+        h += stat('epi-inicio', 'EPI — atenção', '▣', alertas, partes.join(' · ') || 'estoque, trocas e CAs em dia', alertas > 0);
+      }
+      if (temMod('dorm')) h += stat('dorm-painel', 'Ocupação dos alojamentos', '▥', pct(ocup, vagas), ocup + ' de ' + vagas + ' vagas · ' + B.ambientes.ocupacoes.filter(o => o.tipo === 'Casa').length + ' em casas');
+      h += stat('pendencias', 'Termo de adesão', '✎', P.adesao.sem, P.adesao.sem ? 'funcionário(s) sem termo' + (P.adesao.papel ? ' · ' + P.adesao.papel + ' sem o papel arquivado' : '') :
+        P.adesao.papel ? P.adesao.papel + ' sem o papel arquivado' : 'nenhum pendente', P.adesao.sem + P.adesao.papel > 0);
+    } else {
+      // Operador: o resumo de sempre (ele começa em Pendências; a Visão geral continua no menu)
+      h += stat(B.pode.cadastros ? 'gerais:funcionarios' : 'home', 'Funcionários ativos', '♙', ativos.length, 'em ' + new Set(ativos.map(f => f.local)).size + ' local(is) de trabalho');
+      h += stat('pendencias', 'Pendências', '⚑', pe.total, pe.vermelhas ? pe.vermelhas + ' de risco (resolver primeiro)' : pe.total ? 'cadastros a completar' : 'tudo em dia', pe.vermelhas > 0);
+      h += stat('assinaturas', 'Assinaturas pendentes', '✍', B.assinaturasPendentes, B.assinaturasPendentes ? 'aguardando assinatura' : 'nada pendente', B.assinaturasPendentes > 0);
+      if (r) h += stat('epi-inicio', 'EPIs em estoque', '▣', fmt(r.total), r.baixo ? r.baixo + ' abaixo do mínimo' : r.itens + ' EPI(s) cadastrado(s)', r.baixo > 0);
+      if (r) h += stat('epi-inicio', 'Trocas de EPI', '↻', r.trocas, r.trocasVencidas ? r.trocasVencidas + ' vencida(s)' : r.trocas ? 'vencendo em até 15 dias' : 'nada vencendo', r.trocas > 0);
+      if (temMod('dorm')) h += stat('dorm-painel', 'Ocupação dos alojamentos', '▥', pct(ocup, vagas), ocup + ' de ' + vagas + ' vagas · ' + B.ambientes.ocupacoes.filter(o => o.tipo === 'Casa').length + ' em casas');
     }
     $('homeStats').innerHTML = h;
-    // Módulos
-    const card = (id, ico, nome, desc, extra) => '<button class="modulo" data-modulo="' + id + '"><div class="icone">' + ico + (extra || '') + '</div><b>' + esc(nome) + '</b><small>' + esc(desc) + '</small><span class="pe">Acessar →</span></button>';
-    let m = B.modulos.map(x => card(x.id, x.icone, x.nome, x.descricao)).join('');
-    m += card('assinaturas', '✍️', 'Assinaturas', 'Pendências por local' + (B.pode.links ? ' e links de assinatura' : ''), B.assinaturasPendentes ? '<span class="contador">' + B.assinaturasPendentes + '</span>' : '');
-    if (B.pode.cadastros) m += card('gerais', '👥', 'Cadastros gerais', 'Funcionários, locais, empregadores e ambientes');
-    if (B.master) m += card('modelos', '📄', 'Modelos de documentos', 'Termos e versões padrão');
-    if (B.master) m += card('usuarios', '🔑', 'Usuários', 'Quem acessa e o que pode fazer');
-    $('listaModulos').innerHTML = m;
+    // Por local de trabalho (só no painel do Administrador)
+    $('homeCols').className = P ? 'duas-col' : '';
+    $('homeFazendas').classList.toggle('escondido', !P);
+    if (P) {
+      const dataCurta = d => (d ? d.slice(8, 10) + '/' + d.slice(5, 7) : '—');
+      const linhas = P.porLocal.filter(l => l.total || l.entregas).map(l => Object.assign({ nome: App.nomeLocal(l.local) }, l)).sort((a, b) => a.nome.localeCompare(b.nome));
+      $('homeFazendas').innerHTML = '<h2>Por local de trabalho</h2>' + (linhas.length ?
+        '<div class="rolar"><table><thead><tr><th>Local</th><th class="num">Funcionários</th><th class="num">Em dia</th><th class="num">Entregas de EPI (7 dias)</th><th>Última entrega</th>' +
+        (temMod('dorm') ? '<th class="num">Alojamento</th>' : '') + '</tr></thead><tbody>' +
+        linhas.map(l => { const o = ocupLocal[l.local];
+          return '<tr data-alvo="pendencias" style="cursor:pointer"><td>' + esc(l.nome) + '</td><td class="num">' + l.total + '</td>' +
+            '<td class="num"' + (l.emDia < l.total ? ' style="color:var(--alerta);font-weight:650"' : '') + '>' + pct(l.emDia, l.total) + '</td>' +
+            '<td class="num"' + (!l.entregas && l.total && (B.locais.find(x => x.id === l.local) || {}).tipo === 'Fazenda' ? ' style="color:var(--alerta);font-weight:650"' : '') + '>' + l.entregas + '</td><td>' + dataCurta(l.ultima) + '</td>' +
+            (temMod('dorm') ? '<td class="num">' + (o && o.vagas ? o.ocup + '/' + o.vagas : '—') + '</td>' : '') + '</tr>'; }).join('') +
+        '</tbody></table></div><small style="color:var(--suave)">Em dia = sem pendência de risco. Em vermelho: local com pendência ou sem entrega de EPI na semana.</small>'
+        : '<div class="aviso neutro">Nenhum funcionário ativo cadastrado ainda.</div>');
+    }
     // Acesso rápido
     const rap = [];
     if (temMod('epi')) rap.push(['epi-entregar', 'Entregar EPI a um funcionário'], ['epi-entrada', 'Lançar entrada de EPI'], ['epi-transferir', 'Transferir EPI para fazenda']);
@@ -1031,7 +1065,7 @@ const App = {
       if (meu) { temNav = true; n.querySelectorAll('button').forEach(b => b.classList.toggle('ativo', n.dataset.modulo + '-' + b.dataset.tela === tela)); }
     });
     document.body.classList.toggle('com-nav', temNav);
-    $('voltar').classList.toggle('escondido', tela === 'home' || tela === 'login' || tela === 'senha' && !App.base);
+    $('voltar').classList.toggle('escondido', tela === 'home' || tela === App.telaInicial() || tela === 'login' || tela === 'senha' && !App.base);
     const t = TELAS[tela] || ['', titulo || 'Gestão RH - Acmb', ''];
     $('phEyebrow').textContent = t[0]; $('titulo').textContent = t[1]; $('phSub').textContent = t[2];
     $('pageHead').classList.toggle('escondido', tela === 'login');
@@ -1043,16 +1077,10 @@ const App = {
   }
 };
 
-$('listaModulos').addEventListener('click', ev => {
-  const b = ev.target.closest('[data-modulo]');
-  if (!b) return;
-  if (b.dataset.modulo === 'gerais') App.mostrar('gerais');
-  else if (b.dataset.modulo === 'usuarios') abrirUsuarios();
-  else if (b.dataset.modulo === 'modelos') abrirModelos();
-  else if (b.dataset.modulo === 'assinaturas') abrirAssinaturas();
-  else App.modulos[b.dataset.modulo].abrir();
-});
-$('voltar').onclick = () => App.mostrar('home'); // os dados já chegam junto de cada gravação
+$('homeFazendas').addEventListener('click', ev => { const c = ev.target.closest('[data-alvo]'); if (c) irPara(c.dataset.alvo); });
+/** Tela de entrada: o master começa na Visão geral (painel); o Operador (RH) começa em Pendências. */
+App.telaInicial = () => (App.base && !App.base.master ? 'pendencias' : 'home');
+$('voltar').onclick = () => irPara(App.telaInicial()); // os dados já chegam junto de cada gravação
 
 /* Título, subtítulo e "seção" de cada tela (cabeçalho da página e caminho no topo). */
 const TELAS = {
@@ -2825,13 +2853,13 @@ async function iniciar() {
     Object.assign(CacheTela, copia.telas || {});
     Local.dados = copia.dados;
     App.aplicarDados(Object.assign({ local: true }, copia.dados));
-    App.mostrar('home'); irDoLink();
+    irPara(App.telaInicial()); irDoLink();
     executarFundo('carregarTudo').then(r => { App.aplicarDados(r); preCarregarTelas(); }).catch(() => { });
     return;
   }
   // Primeira vez neste aparelho (ou depois de entrar): espera o servidor. Uma chamada só: base + módulos.
   try { App.aplicarDados(await executar('carregarTudo')); } catch (e) { return; }
-  App.mostrar('home'); irDoLink();
+  irPara(App.telaInicial()); irDoLink();
   preCarregarTelas();
 }
 

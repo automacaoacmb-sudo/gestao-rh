@@ -498,11 +498,14 @@ function criarPadAssinatura(caixa) {
     <div class="cartao">
       <div class="linha" style="align-items:end">
         <div><label>Buscar</label><input id="gBusca"></div>
-        <div style="text-align:right"><button class="btn" id="gNovo">+ Novo</button></div>
+        <div style="text-align:right;display:flex;gap:6px;justify-content:flex-end"><button class="btn sec" id="gExcel" type="button">⇩ Excel</button><button class="btn" id="gNovo">+ Novo</button></div>
       </div>
       <div id="gLista" style="margin-top:8px"></div>
     </div>
   </section>
+
+  <!-- FICHA DO FUNCIONÁRIO (tudo numa tela só) -->
+  <section class="tela escondido" id="tela-funcionario"><div id="fuConteudo"></div></section>
 
   <!-- ASSINATURAS (todas as pendências, de todos os módulos) -->
   <section class="tela escondido" id="tela-assinaturas">
@@ -511,6 +514,7 @@ function criarPadAssinatura(caixa) {
         <div><label>Local</label><select id="aLocal"></select></div>
         <div><label>Situação</label><select id="aSituacao"><option>Pendente</option><option>Assinada</option><option>Cancelada</option><option value="">Todas</option></select></div>
       </div>
+      <div class="acoes" style="margin-top:8px"><button class="btn sec pequeno" id="aExcel" type="button">⇩ Excel</button></div>
       <div id="aLista" style="margin-top:6px"></div>
     </div>
     <div class="cartao escondido" id="aLinks">
@@ -534,7 +538,8 @@ function criarPadAssinatura(caixa) {
 <section class="tela escondido" id="tela-epi-inicio">
   <div class="resumo" id="epiResumo"></div>
   <div class="cartao">
-    <h2>Saldos</h2>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0">Saldos</h2>
+      <div style="display:flex;gap:6px"><button class="btn sec pequeno" id="saldoExcel" type="button">⇩ Excel</button><button class="btn sec pequeno escondido" id="saldoAjuste" type="button">Ajuste de inventário</button></div></div>
     <div class="linha">
       <div><label>Local</label><select id="saldoLocal"></select></div>
       <div><label>Buscar EPI</label><input id="saldoBusca" placeholder="ex.: luva"></div>
@@ -590,6 +595,7 @@ function criarPadAssinatura(caixa) {
       <div><label>Local (de onde sai o EPI)</label><select id="enLocal"></select></div>
     </div>
     <label>Funcionário</label><select id="enFunc"></select>
+    <div id="enKit"></div>
     <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="enTodos" style="width:auto"> mostrar só os funcionários cadastrados neste local</label>
     <div id="enCaixaMotivo"><label>Motivo</label><select id="enMotivo">
       <option>Primeira entrega</option><option>Troca por desgaste</option><option>Troca por prazo</option><option>Perda ou extravio</option><option>Dano</option><option>Outro</option></select></div>
@@ -623,12 +629,12 @@ function criarPadAssinatura(caixa) {
       <div><label>Local</label><select id="hLocal"></select></div>
       <div><label>Tipo</label><select id="hTipo">
         <option value="">Todos</option><option>Entrada</option><option>Transferência (saída)</option><option>Transferência (entrada)</option>
-        <option>Entrega</option><option>Devolução</option><option>Estorno</option></select></div>
+        <option>Entrega</option><option>Devolução</option><option>Ajuste de inventário</option><option>Estorno</option></select></div>
       <div><label>EPI</label><select id="hEpi"></select></div>
       <div><label>De</label><input type="date" id="hDe"></div>
       <div><label>Até</label><input type="date" id="hAte"></div>
     </div>
-    <div class="acoes"><button class="btn sec" id="hBuscar">Buscar</button></div>
+    <div class="acoes"><button class="btn sec" id="hBuscar">Buscar</button><button class="btn sec" id="hExcel" type="button">⇩ Excel</button></div>
   </div>
   <div id="hLista"></div>
 </section>
@@ -637,6 +643,7 @@ function criarPadAssinatura(caixa) {
   <div class="sub" id="epiSubCad">
     <button data-cad="epis" class="ativo">EPIs</button>
     <button data-cad="cas">CAs</button>
+    <button data-cad="kits">Kits por função</button>
   </div>
   <div class="cartao">
     <div class="linha" style="align-items:end">
@@ -737,6 +744,7 @@ function criarPadAssinatura(caixa) {
       <div><label>Fazenda</label><select id="dhLocal"></select></div>
       <div><label>Buscar</label><input id="dhBusca" placeholder="nome ou moradia"></div>
     </div>
+    <div class="acoes" style="margin-top:8px"><button class="btn sec pequeno" id="dhExcel" type="button">⇩ Excel</button></div>
     <div id="dhLista" style="margin-top:10px"></div>
   </div>
 </section>
@@ -940,6 +948,7 @@ const App = {
       if (d.resumo) Object.assign(App.base, d.resumo);
       if (d.ambientes) App.base.ambientes = d.ambientes;
       Menu.desenhar(); desenharGerais();
+      if (App.atual === 'funcionario' && fuAtual) abrirFuncionario(fuAtual, true);
     }
     Object.keys(App.modulos).forEach(id => { if (d[id] && App.modulos[id].aplicar) App.modulos[id].aplicar(d[id]); });
     if (App.base) App.desenharHome(); // números da visão geral usam os dados dos módulos
@@ -955,6 +964,7 @@ const App = {
     $('menuConta').classList.remove('escondido');
     Menu.desenhar();
     App.desenharHome();
+    if (App.atual === 'funcionario' && fuAtual) abrirFuncionario(fuAtual, true);
     desenharGerais();
     Object.values(App.modulos).forEach(m => m.aoMudarBase && m.aoMudarBase());
   },
@@ -969,6 +979,7 @@ const App = {
     h += stat('assinaturas', 'Assinaturas pendentes', '✍', B.assinaturasPendentes, B.assinaturasPendentes ? 'aguardando assinatura' : 'nada pendente', B.assinaturasPendentes > 0);
     const r = temMod('epi') && App.modulos.epi && App.modulos.epi.resumo ? App.modulos.epi.resumo() : null;
     if (r) h += stat('epi-inicio', 'EPIs em estoque', '▣', fmt(r.total), r.baixo ? r.baixo + ' abaixo do mínimo' : r.itens + ' EPI(s) cadastrado(s)', r.baixo > 0);
+    if (r) h += stat('epi-inicio', 'Trocas de EPI', '↻', r.trocas, r.trocasVencidas ? r.trocasVencidas + ' vencida(s)' : r.trocas ? 'vencendo em até 15 dias' : 'nada vencendo', r.trocas > 0);
     if (temMod('dorm')) {
       const A = B.ambientes; let vagas = 0;
       A.quartos.filter(q => q.ativo && A.moradias.some(m => m.id === q.moradia && m.ativo)).forEach(q => { vagas += q.vagas; });
@@ -1031,6 +1042,7 @@ $('voltar').onclick = () => App.mostrar('home'); // os dados já chegam junto de
 const TELAS = {
   home: ['Painel administrativo', 'Visão geral', 'Acompanhamento das rotinas de RH e operação.'],
   gerais: ['Base do sistema', 'Cadastros gerais', 'Informações compartilhadas entre os módulos.'],
+  funcionario: ['Cadastros gerais', 'Ficha do funcionário', 'Dados, moradia, EPIs, itens e assinaturas numa tela só.'],
   assinaturas: ['Documentos', 'Assinaturas', 'Pendências por local de trabalho e links fixos de assinatura.'],
   usuarios: ['Administração', 'Usuários', 'Quem acessa o sistema e o que cada um pode fazer.'],
   modelos: ['Administração', 'Modelos de documentos', 'Versões dos textos usados nos lançamentos.'],
@@ -1080,7 +1092,7 @@ const Menu = {
   },
   /** Destaca o item da tela atual e abre o grupo dele. */
   marcar() {
-    const alvo = App.atual === 'gerais' ? 'gerais:' + gAtual : App.atual;
+    const alvo = App.atual === 'gerais' ? 'gerais:' + gAtual : App.atual === 'funcionario' ? 'gerais:funcionarios' : App.atual;
     document.querySelectorAll('#menuLateral [data-alvo]').forEach(b => b.classList.toggle('ativo', b.dataset.alvo === alvo));
     document.querySelectorAll('#menuLateral .grupo').forEach(g => {
       const tem = !!g.querySelector('[data-alvo="' + alvo + '"]');
@@ -1140,6 +1152,120 @@ document.addEventListener('click', ev => {
   if (document.body.classList.contains('menu-aberto') && !ev.target.closest('#sidebar')) document.body.classList.remove('menu-aberto');
 });
 $('avatar').onclick = () => $('menuConta').click();
+
+/* ===== Relatórios em Excel (arquivo .csv que o Excel abre direto, com acentos e separador ";") ===== */
+function baixarExcel(nome, cabecalho, linhas) {
+  const cel = v => { const t = v === null || v === undefined ? '' : String(v); return /[";\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const num = v => (typeof v === 'number' ? String(v).replace('.', ',') : v);
+  const txt = '\ufeff' + [cabecalho].concat(linhas).map(l => l.map(v => cel(num(v))).join(';')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv;charset=utf-8' }));
+  a.download = nome + ' - ' + App.base.hoje + '.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast('Relatório baixado: ' + a.download);
+}
+
+/* ===== Ficha do funcionário (tudo numa tela só) + checklist de desligamento ===== */
+let fuAtual = null, fuDados = null;
+async function abrirFuncionario(id, silencioso) {
+  fuAtual = String(id);
+  if (!silencioso) App.mostrar('funcionario');
+  const f = App.base.funcionarios.find(x => String(x.id) === fuAtual);
+  if (!f) return;
+  $('titulo').textContent = f.nome;
+  if (CacheTela['func:' + fuAtual] === undefined) $('fuConteudo').innerHTML = '<div class="cartao vazio">Carregando…</div>';
+  if (silencioso) { delete CacheTela['func:' + fuAtual]; }
+  await carregarTela('func:' + fuAtual, 'funcionarioResumo', [fuAtual], r => { fuDados = r; desenharFuncionario(); });
+}
+function desenharFuncionario() {
+  const B = App.base, r = fuDados;
+  const f = B.funcionarios.find(x => String(x.id) === fuAtual);
+  if (!f || !r || r.funcId !== fuAtual) return;
+  const temEpi = !!r.epi, temDorm = !!r.dorm;
+  const ocAtiva = temDorm ? r.dorm.ocupacoes.find(o => o.situacao === 'Ativa') : null;
+  const pend = r.assinaturas.filter(a => a.situacao === 'Pendente');
+  const posse = temEpi ? r.epi.posse : [];
+  const itensAloj = temDorm ? r.dorm.itens : [];
+  const dado = (rot, v) => '<div><small style="color:var(--suave);display:block;font-size:11px;font-weight:650">' + rot + '</small>' + (v ? esc(v) : '<span style="color:var(--suave)">—</span>') + '</div>';
+  let h = '';
+  // Checklist de desligamento
+  const desligado = f.demissao || f.status === 'Inativo';
+  if (desligado && (posse.length || itensAloj.length || ocAtiva || pend.length)) {
+    h += '<div class="cartao" style="border-color:#e4c98a;background:#fffaf0"><h2>⚠ Desligamento: pendências do funcionário</h2>' +
+      (f.demissao ? '<p style="margin:0 0 8px">Demissão em <b>' + dataBr(f.demissao) + '</b>. Resolva o que ainda está com ele:</p>' : '') +
+      (posse.length ? '<div class="lista-item" style="cursor:default"><div><b>EPIs com o funcionário</b><small>' + posse.map(p => fmt(p.qtd) + ' × ' + esc(p.epi)).join(', ') + '</small></div><div><button class="btn pequeno" data-fu="devolver-epi">Lançar devolução</button></div></div>' : '') +
+      (ocAtiva ? '<div class="lista-item" style="cursor:default"><div><b>Moradia</b><small>' + esc(ocAtiva.moradia + (ocAtiva.quarto ? ' · ' + ocAtiva.quarto + ' · vaga ' + ocAtiva.vaga : '') + ' (' + App.nomeLocal(ocAtiva.local) + ')') +
+        (itensAloj.length ? ' · itens: ' + itensAloj.map(i => fmt(i.qtd) + ' × ' + esc(i.item)).join(', ') : '') + '</small></div><div><button class="btn pequeno" data-fu="saida">Registrar saída e devolução</button></div></div>' : '') +
+      (pend.length ? '<div class="lista-item" style="cursor:default"><div><b>Assinaturas pendentes</b><small>' + pend.length + ' documento(s)</small></div>' +
+        (B.pode.estornar ? '<div><button class="btn perigo pequeno" data-fu="cancelar-pend">Cancelar pendentes</button></div>' : '') + '</div>' : '') + '</div>';
+  }
+  // Dados
+  h += '<div class="cartao"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start">' +
+    '<div><h2 style="margin:0">' + esc(f.nome) + ' ' + (f.status === 'Inativo' ? '<span class="chip">inativo</span>' : '<span class="chip valido">ativo</span>') + '</h2><small style="color:var(--suave)">' + esc(f.funcao || '') + '</small></div>' +
+    '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sec pequeno" data-fu="editar">Editar cadastro</button>' +
+    (temEpi ? '<button class="btn sec pequeno" data-fu="ficha-epi">Gerar ficha de EPI</button>' : '') +
+    (r.fichas.length ? '<a class="btn sec pequeno" target="_blank" rel="noopener" href="' + esc(r.fichas[0].url) + '">Última ficha (' + esc(r.fichas[0].em) + ')</a>' : '') + '</div></div>' +
+    '<div class="linha3" style="margin-top:12px">' + dado('CPF', f.cpf) + dado('Celular', formatarCel(f.celular)) + dado('Admissão', dataBr(f.admissao)) +
+    dado('Trabalha em', App.nomeLocal(f.local)) + dado('Registrado em', App.nomeLocal(f.registro || f.local)) + dado('Demissão', dataBr(f.demissao)) + '</div>' +
+    (f.obs ? '<div class="aviso neutro">' + esc(f.obs) + '</div>' : '') + '</div>';
+  h += '<div class="duas-col">';
+  // EPIs
+  if (temEpi) {
+    h += '<div class="cartao"><h2>EPIs com o funcionário</h2>' +
+      (r.epi.trocas.length ? r.epi.trocas.map(t => '<div class="aviso">' + esc(t.epi) + ': ' + (t.dias < 0 ? 'troca venceu há ' + (-t.dias) + ' dia(s)' : 'troca vence em ' + t.dias + ' dia(s)') + ' (última entrega ' + dataBr(t.ultima) + ')</div>').join('') : '') +
+      (posse.length ? '<div class="rolar" style="margin-top:8px"><table><thead><tr><th>EPI</th><th class="num">Qtd</th><th>Última entrega</th></tr></thead><tbody>' +
+        posse.map(p => '<tr><td>' + esc(p.epi) + '</td><td class="num">' + fmt(p.qtd) + '</td><td>' + dataBr(p.ultima) + '</td></tr>').join('') + '</tbody></table></div>' : '<div class="vazio">Nenhum EPI com ele.</div>') +
+      (r.epi.historico.length ? '<details style="margin-top:10px"><summary style="cursor:pointer;color:var(--brand);font-weight:650">Histórico de entregas e devoluções (' + r.epi.historico.length + ')</summary>' +
+        r.epi.historico.map(m => '<div class="lista-item" style="cursor:default"><div><b>' + esc(m.tipo) + '</b> · ' + fmt(m.qtd) + ' × ' + esc(m.epi) + '<small>' + dataBr(m.data) + ' · doc. ' + esc(m.doc) + (m.ca ? ' · CA ' + esc(m.ca) : '') + ' · ' + esc(App.nomeLocal(m.local)) + '</small></div></div>').join('') + '</details>' : '') + '</div>';
+  }
+  // Moradia e itens
+  if (temDorm) {
+    h += '<div class="cartao"><h2>Moradia</h2>' +
+      (ocAtiva ? '<div class="lista-item" style="cursor:default"><div><b>' + esc(ocAtiva.moradia) + (ocAtiva.quarto ? ' · ' + esc(ocAtiva.quarto) + ' · vaga ' + ocAtiva.vaga : '') + '</b><small>' + esc(App.nomeLocal(ocAtiva.local)) + ' · desde ' + dataBr(ocAtiva.entrada) + '</small></div>' +
+        '<div><button class="btn sec pequeno" data-fu="saida">Detalhes / saída</button></div></div>' : '<div class="vazio">Não mora na fazenda.</div>') +
+      (itensAloj.length ? '<label>Itens com o funcionário</label>' + itensAloj.map(i => '<div>' + fmt(i.qtd) + ' × ' + esc(i.item) + '</div>').join('') : '') +
+      (r.dorm.temEntregas ? '<div class="acoes"><button class="btn sec pequeno" data-fu="ficha-itens">Gerar ficha de itens (PDF)</button>' +
+        (r.dorm.fichas.length ? '<a class="btn sec pequeno" target="_blank" rel="noopener" href="' + esc(r.dorm.fichas[0].url) + '">Última ficha de itens (' + esc(r.dorm.fichas[0].em) + ')</a>' : '') + '</div>' : '') +
+      (r.dorm.ocupacoes.filter(o => o.situacao !== 'Ativa').length ? '<details style="margin-top:10px"><summary style="cursor:pointer;color:var(--brand);font-weight:650">Moradias anteriores</summary>' +
+        r.dorm.ocupacoes.filter(o => o.situacao !== 'Ativa').map(o => '<div class="lista-item" style="cursor:default"><div>' + esc(o.moradia + (o.quarto ? ' · ' + o.quarto : '')) + '<small>' + dataBr(o.entrada) + ' → ' + dataBr(o.saida) + ' · ' + esc(App.nomeLocal(o.local)) + '</small></div></div>').join('') + '</details>' : '') + '</div>';
+  }
+  h += '</div>';
+  // Assinaturas
+  h += '<div class="cartao"><h2>Assinaturas</h2>' + (r.assinaturas.length ? r.assinaturas.map((a, i) => '<div class="lista-item" style="cursor:default"><div style="flex:1;min-width:0"><b>' + esc(a.tipo) + '</b> ' +
+      '<span class="chip ' + (a.situacao === 'Assinada' ? 'valido' : a.situacao === 'Pendente' ? 'vencendo' : '') + '">' + esc(a.situacao.toLowerCase()) + '</span>' +
+      '<small>' + (a.situacao === 'Assinada' ? 'assinada em ' + esc(a.assinadaEm) + (a.canal ? ' · ' + esc(a.canal) : '') + (a.codigo ? ' · código ' + esc(a.codigo) : '') :
+        a.situacao === 'Pendente' ? 'lançada em ' + esc(a.criadaEm) + (a.linkEnviadoEm ? ' · link enviado ' + esc(a.linkEnviadoEm) + (a.linkAbertoEm ? ' · aberto ' + esc(a.linkAbertoEm) : '') : '') : 'cancelada') + '</small></div>' +
+      (a.situacao === 'Pendente' ? '<div style="display:flex;gap:6px;flex-wrap:wrap">' + (a.linkIndividual && a.celular ? '<button class="btn pequeno" data-fu-whats="' + i + '">WhatsApp</button>' : '') +
+        '<button class="btn sec pequeno" data-fu-assinar="' + i + '">Assinar aqui</button></div>' : a.imagem ? '<a class="chip valido" target="_blank" rel="noopener" href="' + esc(a.imagem) + '">ver assinatura</a>' : '') + '</div>').join('')
+    : '<div class="vazio">Nenhuma assinatura.</div>') + '</div>';
+  $('fuConteudo').innerHTML = h;
+}
+$('fuConteudo').addEventListener('click', async ev => {
+  const f = App.base.funcionarios.find(x => String(x.id) === fuAtual), r = fuDados;
+  const b = ev.target.closest('[data-fu]'), w = ev.target.closest('[data-fu-whats]'), as = ev.target.closest('[data-fu-assinar]');
+  if (w) { const a = r.assinaturas[Number(w.dataset.fuWhats)]; enviarWhats(Object.assign({}, a, { funcionario: f.nome })); return; }
+  if (as) { const a = r.assinaturas[Number(as.dataset.fuAssinar)]; abrirAssinatura(Object.assign({}, a, { funcionario: f.nome }), () => abrirFuncionario(fuAtual, true)); return; }
+  if (!b) return;
+  const acao = b.dataset.fu;
+  if (acao === 'editar') formFunc(f);
+  if (acao === 'ficha-epi') { toast('Gerando a ficha… (leva alguns segundos)'); const x = await executar('epiGerarFicha', [f.id]); window.open(x.url, '_blank', 'noopener'); abrirFuncionario(fuAtual, true); }
+  if (acao === 'ficha-itens') { toast('Gerando a ficha de itens… (leva alguns segundos)'); const x = await executar('dormGerarFicha', [f.id]); window.open(x.url, '_blank', 'noopener'); abrirFuncionario(fuAtual, true); }
+  if (acao === 'devolver-epi') {
+    const posse = r.epi.posse;
+    const local = (posse[0] || {}).local || f.local;
+    App.modulos.epi.prepararDevolucao(f.id, local, posse.filter(p => p.local === local).map(p => ({ epiId: p.epiId, qtd: p.qtd })));
+    if (posse.some(p => p.local !== local)) toast('Há EPIs entregues em outro local: lance a devolução de cada local.');
+  }
+  if (acao === 'saida') { const o = r.dorm.ocupacoes.find(x => x.situacao === 'Ativa'); if (o) App.modulos.dorm.abrirMorador(o.id); }
+  if (acao === 'cancelar-pend') {
+    const motivo = prompt('Cancelar as assinaturas pendentes de ' + f.nome + '.\nInforme o motivo:', 'Funcionário desligado');
+    if (!motivo) return;
+    const n = await executar('cancelarPendenciasFuncionario', [f.id, motivo], '', ['resumo', 'dorm']);
+    toast(n + ' assinatura(s) cancelada(s)');
+    abrirFuncionario(fuAtual, true);
+  }
+});
 
 /* ===== Envio do link individual ao funcionário (WhatsApp) ===== */
 
@@ -1223,6 +1349,8 @@ function desenharTelaAssinaturas(t) {
   }
 }
 $('aLocal').onchange = listarAssinaturas;
+$('aExcel').onclick = () => baixarExcel('Assinaturas', ['Funcionário', 'Documento', 'Local', 'Situação', 'Lançada em', 'Assinada em', 'Canal', 'Link enviado em', 'Link aberto em', 'Código', 'Problema'],
+  (aPendentes || []).map(a => [a.funcionario, a.tipo, App.nomeLocal(a.local), a.situacao, a.criadaEm, a.assinadaEm, a.canal || a.colhidaPor, a.linkEnviadoEm || '', a.linkAbertoEm || '', a.codigo || '', a.problema]));
 $('aSituacao').onchange = listarAssinaturas;
 
 const filtroAssinaturas = () => ({ local: $('aLocal').value, situacao: $('aSituacao').value });
@@ -1271,6 +1399,24 @@ document.querySelectorAll('#gSub button').forEach(b => b.onclick = () => {
   desenharGerais();
 });
 $('gBusca').oninput = desenharGerais;
+$('gExcel').onclick = () => {
+  const B = App.base, A = B.ambientes, L = id => App.nomeLocal(id);
+  if (gAtual === 'funcionarios') baixarExcel('Funcionários', ['Nome', 'CPF', 'Cargo/Função', 'Trabalha em', 'Registrado em', 'Status', 'Admissão', 'Demissão', 'Celular', 'Moradia', 'Observações'],
+    B.funcionarios.slice().sort((a, b) => a.nome.localeCompare(b.nome)).map(f => { const o = A.ocupacoes.find(x => x.funcId === String(f.id));
+      return [f.nome, f.cpf, f.funcao, L(f.local), L(f.registro || f.local), f.status, dataBr(f.admissao), dataBr(f.demissao), formatarCel(f.celular), o ? descMoradia(o) : '', f.obs]; }));
+  else if (gAtual === 'locais') baixarExcel('Locais de trabalho', ['Local', 'Tipo', 'Empregador (na ficha)', 'CAEPF', 'Endereço', 'Bairro', 'Cidade', 'CEP', 'Ativo'],
+    B.locais.map(l => [l.nome, l.tipo, l.empresa, l.caepf, l.endereco, l.bairro, l.cidade, l.cep, l.ativo ? 'Sim' : 'Não']));
+  else if (gAtual === 'empregadores') baixarExcel('Empregadores', ['Empregador', 'CPF/CNPJ', 'Locais'], B.empregadores.map(e => [e.nome, e.documento, B.locais.filter(l => l.empregador === e.id).map(l => l.nome).join(', ')]));
+  else {
+    const linhas = [];
+    A.moradias.filter(m => m.ativo).forEach(m => {
+      if (m.tipo === 'Casa') { const os = A.ocupacoes.filter(o => o.moradia === m.id); (os.length ? os : [null]).forEach(o => linhas.push([L(m.local), 'Casa', m.nome, '', '', o ? o.funcionario : '(livre)', o ? dataBr(o.entrada) : ''])); }
+      else A.quartos.filter(q => q.moradia === m.id && q.ativo).forEach(q => { for (let v = 1; v <= q.vagas; v++) { const o = A.ocupacoes.find(x => x.quarto === q.id && x.vaga === v);
+        linhas.push([L(m.local), 'Alojamento', m.nome, q.nome, v, o ? o.funcionario : '(livre)', o ? dataBr(o.entrada) : '']); } });
+    });
+    baixarExcel('Ambientes e ocupação', ['Fazenda', 'Tipo', 'Moradia', 'Quarto', 'Vaga', 'Morador', 'Desde'], linhas);
+  }
+};
 $('gNovo').onclick = () => ({ funcionarios: () => formFunc({}), locais: () => formLocal({}), empregadores: () => formEmpregador({}),
   ambientes: () => App.modulos.dorm.formMoradia({}) })[gAtual]();
 
@@ -1283,7 +1429,7 @@ function desenharGerais() {
   const moraEm = f => { const o = A.ocupacoes.find(x => x.funcId === String(f.id)); return o ? descMoradia(o) : ''; };
   if (gAtual === 'funcionarios') itens = B.funcionarios.filter(f => tem(f.nome + ' ' + f.cpf + ' ' + f.funcao + ' ' + App.nomeLocal(f.local))).sort((x, y) => x.nome.localeCompare(y.nome)).map(f => ({
     titulo: f.nome, sub: [f.funcao, App.nomeLocal(f.local) + (f.registro && f.registro !== f.local ? ' (registro: ' + App.nomeLocal(f.registro) + ')' : ''), moraEm(f), f.cpf].filter(Boolean).join(' · '),
-    chip: f.status === 'Inativo' ? '<span class="chip">inativo</span>' : '', abrir: () => formFunc(f) }));
+    chip: f.status === 'Inativo' ? '<span class="chip">inativo</span>' : '', abrir: () => abrirFuncionario(f.id) }));
   else if (gAtual === 'locais') itens = B.locais.filter(l => tem(l.nome)).map(l => ({
     titulo: l.nome, sub: [l.tipo === 'Fazenda' ? 'Propriedade' : l.tipo, l.caepf ? 'CAEPF ' + l.caepf : '', l.cidade].filter(Boolean).join(' · '), chip: l.ativo ? '' : '<span class="chip">inativo</span>', abrir: () => formLocal(l) }));
   else if (gAtual === 'empregadores') {
@@ -1393,6 +1539,7 @@ function formFunc(f) {
       if (!dadosF.nome.trim()) { alert('Informe o nome.'); return; }
       if (!cpfOk(dadosF.cpf)) { alert('CPF inválido.'); return; }
       salvarSemEsperar('salvarFuncionario', [dadosF], 'Funcionário salvo', ['base'], () => formFunc(Object.assign({}, f, dadosF)));
+      if (f.id && dadosF.demissao && !f.demissao) abrirFuncionario(f.id); // desligamento: mostra o checklist
       return;
     }
     const id = await executar('salvarFuncionario', [{ id: f.id, nome: $('fNome').value, cpf: $('fCpf').value, funcao: $('fFuncao').value, local: $('fLocal').value,
@@ -1482,13 +1629,30 @@ function formLocal(l) {
       ir('inicio');
     },
     aplicar: aplicar, // dados novos que chegam junto das gravações ou ao entrar
+    /** Desligamento / ficha do funcionário: abre a devolução já preenchida com o que está com ele. */
+    async prepararDevolucao(funcId, local, itens) {
+      if (!E) aplicar(await executar('epiCarregar'));
+      ir('entregar');
+      document.querySelector('#enSub [data-modo="devolucao"]').click();
+      if (local) { $('enLocal').value = local; $('enLocal').onchange(); }
+      $('enFunc').value = String(funcId);
+      $('enItens').innerHTML = '';
+      (itens || []).forEach(i => {
+        novoItemEntrega();
+        const d = $('enItens').lastChild;
+        d.querySelector('.epi').value = String(i.epiId);
+        d.querySelector('.qtd').value = i.qtd;
+      });
+      if (!$('enItens').children.length) novoItemEntrega();
+    },
     /** Busca por trás o histórico padrão (para a tela abrir na hora já na primeira vez). */
     preCarregar() { const f = filtroHist(); return preCarregar('hist:' + JSON.stringify(f), 'epiListarMovimentos', [f]); },
     /** Números para a visão geral: total em estoque, EPIs cadastrados e quantos estão abaixo do mínimo (escritório). */
     resumo() {
       if (!E) return null;
       return { total: E.saldos.reduce((s, x) => s + (x.saldo > 0 ? x.saldo : 0), 0), itens: E.epis.filter(e => e.ativo).length,
-        baixo: E.epis.filter(e => e.ativo && e.minimo > 0 && saldo('ESC', e.id) < e.minimo).length };
+        baixo: E.epis.filter(e => e.ativo && e.minimo > 0 && saldo('ESC', e.id) < e.minimo).length,
+        trocas: (E.trocas || []).length, trocasVencidas: (E.trocas || []).filter(t => t.dias < 0).length };
     },
     aoMudarBase() { if (E) montarSelects(); }
   };
@@ -1562,7 +1726,7 @@ function formLocal(l) {
     $('enSalvar').textContent = enModo === 'entrega' ? 'Lançar entrega' : 'Lançar devolução';
     $('enCaixaMotivo').classList.toggle('escondido', enModo !== 'entrega');
     $('enCaixaDestino').classList.toggle('escondido', enModo === 'entrega');
-    $('enItens').innerHTML = ''; novoItemEntrega(); atualizarDica();
+    $('enItens').innerHTML = ''; novoItemEntrega(); atualizarDica(); montarFuncionarios(); avisoKit();
   });
   function atualizarDica() {
     const loc = App.base.locais.find(l => l.id === $('enLocal').value);
@@ -1573,7 +1737,8 @@ function formLocal(l) {
   function montarFuncionarios() {
     const local = $('enLocal').value;
     const atual = $('enFunc').value;
-    const lista = App.base.funcionarios.filter(f => f.status !== 'Inativo' && (!$('enTodos').checked || f.local === local))
+    // Na devolução entram também os inativos (desligamento: devolve o que estava com ele).
+    const lista = App.base.funcionarios.filter(f => (f.status !== 'Inativo' || enModo === 'devolucao') && (!$('enTodos').checked || f.local === local))
       .sort((a, b) => a.nome.localeCompare(b.nome));
     $('enFunc').innerHTML = '<option value="">— escolha —</option>' + lista.map(f => '<option value="' + f.id + '"' + (String(f.id) === atual ? ' selected' : '') + '>' +
       esc(f.nome + (f.funcao ? ' — ' + f.funcao : '') + (f.local !== local ? ' (' + nomeLocal(f.local) + ')' : '')) + '</option>').join('');
@@ -1630,19 +1795,53 @@ function formLocal(l) {
     dialogoEnvio('Entrega lançada (documento ' + r.documento + ')', [r.pendencia], r.localNome);
   };
   function limparEntrega() {
-    $('enObs').value = ''; $('enFunc').value = ''; $('enItens').innerHTML = ''; novoItemEntrega();
+    $('enObs').value = ''; $('enFunc').value = ''; $('enItens').innerHTML = ''; $('enKit').innerHTML = ''; novoItemEntrega();
   }
 
   /* ---------- Início ---------- */
+  /* ---------- Ajuste de inventário (contagem física) ---------- */
+  $('saldoAjuste').onclick = () => formAjuste($('saldoLocal').value || 'ESC');
+  function formAjuste(loc) {
+    const B = App.base;
+    const lista = E.epis.filter(e => e.ativo).sort((x, y) => nomeEpi(x).localeCompare(nomeEpi(y)));
+    abrirDialogo('<h2>Ajuste de inventário</h2>' +
+      '<p style="color:var(--suave);margin:0 0 8px">Digite a quantidade <b>contada</b> só dos EPIs que estão diferentes. O sistema lança a diferença com o motivo (fica no histórico e pode ser estornado).</p>' +
+      '<div class="linha"><div><label>Local</label><select id="ajLocal">' + B.locais.filter(l => l.ativo).map(l => '<option value="' + l.id + '"' + (l.id === loc ? ' selected' : '') + '>' + esc(l.nome) + '</option>').join('') + '</select></div>' +
+      '<div>' + campo('ajData', 'Data da contagem', B.hoje, 'type="date"') + '</div></div>' +
+      campo('ajMotivo', 'Motivo (obrigatório)', '', 'placeholder="ex.: contagem física mensal; 2 pares danificados"') +
+      '<div class="rolar" style="margin-top:12px;max-height:45vh"><table><thead><tr><th>EPI</th><th class="num">No sistema</th><th class="num">Contado</th></tr></thead><tbody id="ajLinhas"></tbody></table></div>' +
+      '<div class="acoes"><button class="btn" id="ajSalvar">Lançar ajuste</button><button class="btn sec" data-fechar type="button">Cancelar</button></div>');
+    const linhas = () => {
+      const l = $('ajLocal').value;
+      $('ajLinhas').innerHTML = lista.map(e => '<tr><td>' + esc(nomeEpi(e)) + '</td><td class="num">' + fmt(saldo(l, e.id)) + '</td>' +
+        '<td class="num"><input class="ajQtd" data-epi="' + e.id + '" type="number" min="0" step="any" style="width:7em;text-align:right"></td></tr>').join('');
+    };
+    $('ajLocal').onchange = linhas; linhas();
+    $('ajSalvar').onclick = async () => {
+      const itens = Array.from(document.querySelectorAll('.ajQtd')).filter(i => i.value !== '').map(i => ({ epiId: i.dataset.epi, contado: i.value }));
+      if (!itens.length) { alert('Digite a quantidade contada de pelo menos um EPI.'); return; }
+      const r = await executar('epiAjustarInventario', [{ data: $('ajData').value, local: $('ajLocal').value, motivo: $('ajMotivo').value, itens: itens }], '', BE);
+      fecharDialogo();
+      toast('Ajuste lançado: ' + r.itens + ' EPI(s) — documento ' + r.documento);
+    };
+  }
+
   function desenharInicio() {
+    $('saldoAjuste').classList.toggle('escondido', !App.base.pode.inventario);
+    const trocas = E.trocas || [];
     const abaixo = E.epis.filter(e => e.ativo && e.minimo > 0 && saldo('ESC', e.id) < e.minimo);
     const emUso = {};
     E.epis.filter(e => e.ativo && e.ca).forEach(e => { emUso[e.ca] = true; });
     const casRuins = E.cas.filter(c => emUso[c.ca] && c.situacao !== 'Válido');
     $('epiResumo').innerHTML =
       '<div class="cartao" id="rAbaixo"><span class="chip ' + (abaixo.length ? 'vencendo' : 'valido') + '">Escritório</span><b>' + abaixo.length + '</b>abaixo do mínimo</div>' +
-      '<div class="cartao" id="rCa"><span class="chip ' + (casRuins.length ? 'vencendo' : 'valido') + '">CAs em uso</span><b>' + casRuins.length + '</b>vencidos, vencendo ou sem validade</div>';
+      '<div class="cartao" id="rCa"><span class="chip ' + (casRuins.length ? 'vencendo' : 'valido') + '">CAs em uso</span><b>' + casRuins.length + '</b>vencidos, vencendo ou sem validade</div>' +
+      '<div class="cartao" id="rTrocas"><span class="chip ' + (trocas.filter(t => t.dias < 0).length ? 'vencido' : trocas.length ? 'vencendo' : 'valido') + '">Prazo de troca</span><b>' + trocas.length + '</b>' +
+        (trocas.filter(t => t.dias < 0).length ? trocas.filter(t => t.dias < 0).length + ' vencida(s), ' : '') + 'vencendo em até 15 dias</div>';
     $('rAbaixo').onclick = () => mostrarLista('Abaixo do mínimo (escritório)', abaixo.map(e => esc(nomeEpi(e)) + ' — tem ' + fmt(saldo('ESC', e.id)) + ', mínimo ' + fmt(e.minimo)));
+    $('rTrocas').onclick = () => mostrarLista('Trocas de EPI vencidas ou vencendo', trocas.map(t => '<b>' + esc(t.funcionario) + '</b> — ' + esc(t.epi) +
+      ' <span class="chip ' + (t.dias < 0 ? 'vencido' : 'vencendo') + '">' + (t.dias < 0 ? 'venceu há ' + (-t.dias) + ' dia(s)' : t.dias === 0 ? 'vence hoje' : 'vence em ' + t.dias + ' dia(s)') + '</span>' +
+      '<small style="display:block;color:var(--suave)">' + esc(nomeLocal(t.local)) + ' · última entrega ' + dataBr(t.ultima) + ' · troca em ' + dataBr(t.vence) + '</small>'));
     $('rCa').onclick = () => mostrarLista('CAs que pedem atenção', casRuins.map(c => 'CA ' + esc(c.ca) + ' <span class="chip ' + classeCa(c.situacao) + '">' + esc(c.situacao) + '</span>' + (c.validade ? ' até ' + dataBr(c.validade) : '')));
     desenharSaldos();
   }
@@ -1788,7 +1987,17 @@ function formLocal(l) {
     const f = filtroHist();
     await carregarTela('hist:' + JSON.stringify(f), 'epiListarMovimentos', [f], desenharHistorico);
   }
+  let ultimoHist = [];
+  $('hExcel').onclick = () => baixarExcel('Histórico de EPI', ['Documento', 'Data', 'Tipo', 'Local', 'EPI', 'Qtd', 'CA', 'Lote', 'NF', 'Fornecedor', 'Funcionário', 'Assinatura', 'Estornado', 'Obs', 'Lançado'],
+    ultimoHist.map(m => [m.documento, m.data, m.tipo, nomeLocal(m.local), m.epi, m.qtd, m.ca, m.lote, m.nota, m.fornecedor, m.funcionario, m.assinatura, m.estornado ? 'Sim' : '', m.obs, m.lancado]));
+  $('saldoExcel').onclick = () => {
+    const locais = App.base.locais.filter(l => l.ativo);
+    baixarExcel('Estoque de EPI', ['EPI', 'Tamanho', 'Categoria', 'CA atual'].concat(locais.map(l => l.nome)).concat(['Total', 'Estoque mínimo (escritório)', 'Prazo de troca (dias)']),
+      E.epis.filter(e => e.ativo).sort((a, b) => nomeEpi(a).localeCompare(nomeEpi(b))).map(e => { const v = locais.map(l => saldo(l.id, e.id));
+        return [e.descricao, e.tamanho, e.categoria, e.ca].concat(v).concat([v.reduce((a, b) => a + b, 0), e.minimo || '', e.prazoTroca || '']); }));
+  };
   function desenharHistorico(lista) {
+    ultimoHist = lista;
     if (!lista.length) { $('hLista').innerHTML = '<div class="cartao vazio">Nenhum lançamento encontrado.</div>'; return; }
     const docs = [];
     const porDoc = {};
@@ -1850,7 +2059,7 @@ function formLocal(l) {
     desenharCadastro();
   });
   $('epiCadBusca').oninput = desenharCadastro;
-  $('epiCadNovo').onclick = () => (cadAtual === 'epis' ? formEpi({}) : formCa({}));
+  $('epiCadNovo').onclick = () => (cadAtual === 'epis' ? formEpi({}) : cadAtual === 'cas' ? formCa({}) : formKit(''));
 
   function desenharCadastro() {
     const b = $('epiCadBusca').value.trim().toLowerCase();
@@ -1860,11 +2069,70 @@ function formLocal(l) {
       titulo: nomeEpi(e), sub: [e.categoria, e.unidade, e.ca ? 'CA ' + e.ca : 'sem CA', e.minimo ? 'mín. ' + e.minimo : '', e.prazoTroca ? 'troca a cada ' + e.prazoTroca + ' dias' : ''].filter(Boolean).join(' · '),
       chip: !e.ativo ? '<span class="chip">inativo</span>' : (e.situacaoCa && e.situacaoCa !== 'Válido' ? '<span class="chip ' + classeCa(e.situacaoCa) + '">CA ' + esc(e.situacaoCa.toLowerCase()) + '</span>' : ''),
       abrir: () => formEpi(e) }));
+    else if (cadAtual === 'kits') {
+      // Funções: as dos funcionários cadastrados + as que já têm kit.
+      const funcoes = [...new Set(App.base.funcionarios.map(f => (f.funcao || '').trim()).filter(Boolean).concat(Object.keys(E.kits || {})))].sort((a, b) => a.localeCompare(b));
+      itens = funcoes.filter(tem).map(fn => { const k = kitDa(fn); return { titulo: fn, sub: k ? k.map(i => fmt(i.qtd) + ' × ' + i.epi).join(', ') : 'sem kit',
+        chip: k ? '<span class="chip valido">' + k.length + ' EPI(s)</span>' : '', abrir: () => formKit(fn) }; });
+    }
     else itens = E.cas.filter(c => tem(c.ca + ' ' + c.equipamento + ' ' + c.fabricante)).map(c => ({
       titulo: 'CA ' + c.ca, sub: [c.equipamento, c.fabricante, c.validade ? 'validade ' + dataBr(c.validade) : 'sem validade'].filter(Boolean).join(' · '),
       chip: '<span class="chip ' + classeCa(c.situacao) + '">' + esc(c.situacao) + '</span>', abrir: () => formCa(c) }));
     desenharListaCadastro($('epiCadLista'), itens, b);
   }
+
+  /* ---------- Kit de EPI por função ---------- */
+  const kitDa = funcao => { const f = String(funcao || '').trim().toLowerCase(); const k = Object.keys(E.kits || {}).find(x => x.toLowerCase() === f); return k ? E.kits[k] : null; };
+  function formKit(funcao) {
+    const descricoes = [...new Set(E.epis.filter(e => e.ativo).map(e => e.descricao))].sort((a, b) => a.localeCompare(b));
+    const atual = kitDa(funcao) || [];
+    abrirDialogo('<h2>Kit de EPI por função</h2>' + campo('kFuncao', 'Função (igual ao cargo do funcionário)', funcao, funcao ? 'readonly' : 'placeholder="ex.: Tratorista"') +
+      '<p style="color:var(--suave);margin:8px 0 0">Escolha os EPIs (sem tamanho). Na entrega, o sistema preenche o kit e você ajusta o tamanho.</p><div id="kItens"></div>' +
+      '<div class="acoes"><button class="btn sec pequeno" id="kMais" type="button">+ EPI</button></div>' + botoes);
+    const novo = (i) => {
+      i = i || {};
+      const d = document.createElement('div');
+      d.className = 'linha'; d.style.alignItems = 'center';
+      d.innerHTML = '<div><select class="kEpi"><option value="">— EPI —</option>' + descricoes.map(x => '<option' + (x === i.epi ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></div>' +
+        '<div style="display:flex;gap:6px"><input type="number" class="kQtd" min="0" step="any" value="' + (i.qtd || 1) + '" style="width:6em"><button class="btn perigo pequeno" type="button">remover</button></div>';
+      d.querySelector('.btn').onclick = () => d.remove();
+      $('kItens').appendChild(d);
+    };
+    atual.forEach(novo); if (!atual.length) novo();
+    $('kMais').onclick = () => novo();
+    $('fSalvar').onclick = async () => {
+      const d = { funcao: $('kFuncao').value, itens: Array.from($('kItens').children).map(x => ({ epi: x.querySelector('.kEpi').value, qtd: x.querySelector('.kQtd').value })).filter(i => i.epi) };
+      if (!d.funcao.trim()) { alert('Informe a função.'); return; }
+      salvarSemEsperar('epiSalvarKit', [d], 'Kit salvo', ['epi'], () => formKit(d.funcao));
+    };
+  }
+  /** Entrega: mostra o botão "Preencher kit" quando a função do funcionário tem kit. */
+  function avisoKit() {
+    const f = App.base.funcionarios.find(x => String(x.id) === $('enFunc').value);
+    const k = enModo === 'entrega' && f ? kitDa(f.funcao) : null;
+    $('enKit').innerHTML = k ? '<div class="aviso neutro" style="display:flex;justify-content:space-between;align-items:center;gap:8px">Kit de ' + esc(f.funcao) + ': ' +
+      esc(k.map(i => fmt(i.qtd) + ' × ' + i.epi).join(', ')) + '<button class="btn pequeno" type="button" id="enUsarKit">Preencher kit</button></div>' : '';
+    if (k) $('enUsarKit').onclick = () => preencherKit(f, k);
+  }
+  function preencherKit(f, k) {
+    const local = $('enLocal').value;
+    $('enItens').innerHTML = '';
+    const faltam = [];
+    k.forEach(i => {
+      // Tamanho: o primeiro com saldo suficiente neste local (o RH ajusta na tela se for outro).
+      const opcoes = E.epis.filter(e => e.ativo && e.descricao === i.epi);
+      const comSaldo = opcoes.filter(e => saldo(local, e.id) >= i.qtd);
+      const e = comSaldo[0];
+      if (!e) { faltam.push(i.epi); return; }
+      novoItemEntrega();
+      const d = $('enItens').lastChild;
+      d.querySelector('.epi').value = String(e.id); d.querySelector('.epi').onchange();
+      d.querySelector('.qtd').value = i.qtd;
+    });
+    if (!$('enItens').children.length) novoItemEntrega();
+    toast(faltam.length ? 'Sem saldo neste local para: ' + faltam.join(', ') : 'Kit preenchido. Confira os tamanhos.');
+  }
+  $('enFunc').addEventListener('change', avisoKit);
 
   function formEpi(e, depois) {
     const cats = [...new Set(E.epis.map(x => x.categoria).filter(Boolean))].sort();
@@ -2217,6 +2485,12 @@ function formLocal(l) {
 
   /* ---------- Histórico ---------- */
   $('dhLocal').onchange = desenharHistorico;
+  $('dhExcel').onclick = () => {
+    const loc = $('dhLocal').value;
+    baixarExcel('Histórico de moradores', ['Funcionário', 'Fazenda', 'Tipo', 'Moradia', 'Quarto', 'Vaga', 'Entrada', 'Saída', 'Situação', 'Itens com o morador', 'Obs'],
+      D.ocupacoes.filter(o => !loc || o.local === loc).map(o => [o.funcionario, nomeLocal(o.local), o.tipo, o.moradiaNome, o.quartoNome, o.vaga || '', dataBrD(o.entrada), dataBrD(o.saida), o.situacao,
+        itensEmPosse(o).map(i => i.qtd + ' x ' + i.item).join(', '), o.obs]));
+  };
   $('dhBusca').oninput = desenharHistorico;
   function desenharHistorico() {
     const loc = $('dhLocal').value, b = $('dhBusca').value.trim().toLowerCase();

@@ -263,6 +263,7 @@ function criarPadAssinatura(caixa) {
 const $ = id => document.getElementById(id);
 const esc = s => String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let chave = '', dados = null, atual = null, etapa = null;
+let individual = ''; // link individual (?p=CHAVE), enviado ao celular do funcionário pelo WhatsApp
 
 function chamar(fn, ...args) {
   return new Promise((ok, falha) => {
@@ -277,7 +278,28 @@ async function executar(fn, ...args) {
 }
 function mostrar(id) { ['telaLista', 'telaAssinar', 'telaErro'].forEach(t => $(t).classList.toggle('escondido', t !== id)); window.scrollTo(0, 0); }
 
+/* Link individual: abre direto o documento do funcionário (sem lista e sem "Voltar"). */
+async function carregarIndividual() {
+  try {
+    dados = await chamar('individualDados', individual);
+  } catch (e) {
+    $('erro').textContent = e.message.replace(/^Error:\s*/, '');
+    mostrar('telaErro'); return;
+  }
+  $('titulo').textContent = dados.local;
+  $('subtitulo').textContent = 'Seu documento para assinar · ' + dados.sistema;
+  $('atualizar').classList.add('escondido');
+  $('voltar').classList.add('escondido');
+  $('problema').classList.add('escondido');
+  atual = dados.pendente;
+  $('aDetalhe').innerHTML = assinaturaDetalheHtml(atual);
+  mostrar('telaAssinar');
+  $('acoesPad').classList.add('escondido');
+  etapa = criarEtapaAssinatura($('pad'), atual, cpf4 => executar('individualConferirCpf', individual, cpf4), () => $('acoesPad').classList.remove('escondido'));
+}
+
 async function carregar() {
+  if (individual) return carregarIndividual();
   try {
     dados = await chamar('fazendaDados', chave);
   } catch (e) {
@@ -311,6 +333,12 @@ $('confirmar').onclick = async () => {
   const pad = etapa && etapa.pad();
   if (!pad) { alert('Confirme o CPF primeiro.'); return; }
   if (pad.vazio()) { alert('Peça para o funcionário assinar no quadro.'); return; }
+  if (individual) {
+    await executar('individualAssinar', individual, pad.imagem(), await etapa.evidencias());
+    $('erro').innerHTML = '<div class="sucesso" style="margin:0">✔ Assinatura registrada. Obrigado, ' + esc(atual.funcionario.split(' ')[0]) + '!</div><p>Pode fechar esta página.</p>';
+    mostrar('telaErro');
+    return;
+  }
   await executar('fazendaAssinar', chave, atual.id, pad.imagem(), await etapa.evidencias());
   $('msgSucesso').innerHTML = '<div class="sucesso">✔ Assinatura de ' + esc(atual.funcionario) + ' registrada.</div>';
   await carregar();
@@ -324,7 +352,11 @@ $('problema').onclick = async () => {
 };
 $('atualizar').onclick = () => carregar();
 
-google.script.url.getLocation(loc => { chave = (loc.parameter && loc.parameter.f) || ''; carregar(); });
+google.script.url.getLocation(loc => {
+  const q = loc.parameter || {};
+  chave = q.f || ''; individual = q.p || '';
+  carregar();
+});
 </script>
 </body>
 </html>

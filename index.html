@@ -1141,6 +1141,46 @@ document.addEventListener('click', ev => {
 });
 $('avatar').onclick = () => $('menuConta').click();
 
+/* ===== Envio do link individual ao funcionário (WhatsApp) ===== */
+
+function mensagemWhats(p) {
+  return 'Olá, ' + p.funcionario.split(' ')[0] + '! Aqui é o RH da ACMB.\n' +
+    'Por favor, assine o documento "' + (p.tipo || 'Documento') + '" pelo link abaixo. Antes de assinar, o sistema pede os 4 últimos números do seu CPF.\n\n' +
+    p.linkIndividual + '\n\n(O link vale por 7 dias.)';
+}
+/** Abre o WhatsApp do RH com a mensagem pronta para o número do funcionário e registra o envio (prova). */
+function enviarWhats(p) {
+  window.open('https://wa.me/55' + p.celular + '?text=' + encodeURIComponent(mensagemWhats(p)), '_blank', 'noopener');
+  executarFundo('assinaturaRegistrarEnvio', [p.id]).then(() => toast('Envio registrado')).catch(() => { });
+}
+async function copiarLinkIndividual(p) {
+  try { await navigator.clipboard.writeText(mensagemWhats(p)); toast('Mensagem com o link copiada'); }
+  catch (e) { prompt('Copie o link:', p.linkIndividual); }
+}
+/** Botões de envio para uma pendência (WhatsApp, copiar link, assinar aqui). */
+function botoesEnvio(p, i) {
+  const nome = p.funcionario.split(' ')[0];
+  if (!p.linkIndividual) return '<button class="btn sec" type="button" data-env-aqui="' + i + '">Assinar neste aparelho — ' + esc(nome) + '</button>';
+  return (p.celular ? '<button class="btn" type="button" data-env-whats="' + i + '">Enviar a ' + esc(nome) + ' pelo WhatsApp</button>'
+    : '<button class="btn sec" type="button" data-env-copiar="' + i + '">Copiar link de ' + esc(nome) + '</button>') +
+    '<button class="btn sec" type="button" data-env-aqui="' + i + '">Assinar neste aparelho</button>';
+}
+/**
+ * Depois de um lançamento com assinatura: oferece mandar o link individual ao funcionário (preferido)
+ * e lembra que a pendência também está no link da fazenda (reserva).
+ */
+function dialogoEnvio(titulo, pendencias, localNome, depois) {
+  const semCel = pendencias.filter(p => !p.celular).map(p => p.funcionario);
+  abrirDialogo('<h2>' + esc(titulo) + '</h2>' +
+    '<p>Mande o link para o <b>celular do funcionário</b> assinar. Se ele não tiver celular, a assinatura também está no <b>link da ' + esc(localNome) + '</b>.</p>' +
+    (semCel.length ? '<div class="aviso">Sem celular no cadastro: ' + esc(semCel.join(', ')) + '. Cadastre o celular em Cadastros gerais → Funcionários, ou copie o link e mande por outro meio.</div>' : '') +
+    pendencias.map((p, i) => '<div class="acoes">' + botoesEnvio(p, i) + '</div>').join('') +
+    '<div class="acoes"><button class="btn sec" data-fechar>Fechar</button></div>');
+  document.querySelectorAll('[data-env-whats]').forEach(b => b.onclick = () => { enviarWhats(pendencias[Number(b.dataset.envWhats)]); b.textContent = '✔ Enviado — reenviar'; });
+  document.querySelectorAll('[data-env-copiar]').forEach(b => b.onclick = () => copiarLinkIndividual(pendencias[Number(b.dataset.envCopiar)]));
+  document.querySelectorAll('[data-env-aqui]').forEach(b => b.onclick = () => abrirAssinatura(pendencias[Number(b.dataset.envAqui)], () => { toast('Assinatura registrada'); if (depois) depois(); }));
+}
+
 /* ===== Assinaturas (comum a todos os módulos) ===== */
 
 /** Abre o quadro de assinatura para uma pendência p = pendência (id, funcionario, tipo, itens/documento, termo). */
@@ -1194,13 +1234,19 @@ function desenharAssinaturas(lista) {
   aPendentes.forEach(a => { (porLocal[a.local] = porLocal[a.local] || []).push(a); });
   $('aLista').innerHTML = Object.keys(porLocal).map(loc => '<div class="grupo-local">' + esc(App.nomeLocal(loc)) + ' (' + porLocal[loc].length + ')</div>' +
     porLocal[loc].map(a => '<div class="lista-item pend"><div style="flex:1;min-width:0">' + assinaturaLinhaHtml(a) +
-      '<small>' + (a.situacao === 'Pendente' ? '' : a.situacao === 'Assinada' ? 'assinada em ' + esc(a.assinadaEm) + ' · ' + esc(a.colhidaPor) : 'cancelada') + '</small>' +
+      '<small>' + (a.situacao === 'Pendente' ? (a.linkEnviadoEm ? 'link enviado em ' + esc(a.linkEnviadoEm) + (a.linkAbertoEm ? ' · aberto em ' + esc(a.linkAbertoEm) : ' · ainda não aberto') : (a.linkIndividual ? '' : 'link individual vencido')) :
+        a.situacao === 'Assinada' ? 'assinada em ' + esc(a.assinadaEm) + ' · ' + esc(a.canal || a.colhidaPor) : 'cancelada') + '</small>' +
       (a.problema ? '<div class="aviso erro" style="white-space:pre-line">Problema informado: ' + esc(a.problema) + '</div>' : '') + '</div><div>' +
-      (a.situacao === 'Pendente' ? '<button class="btn pequeno" data-assinar="' + a.id + '">Assinar aqui</button>' :
+      (a.situacao === 'Pendente' ? '<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">' +
+        (a.linkIndividual ? (a.celular ? '<button class="btn pequeno" data-whats="' + a.id + '">WhatsApp</button>' : '<button class="btn sec pequeno" data-copiar-ind="' + a.id + '">Copiar link</button>') : '') +
+        '<button class="btn sec pequeno" data-assinar="' + a.id + '">Assinar aqui</button></div>' :
         a.imagem ? '<a class="chip valido" target="_blank" rel="noopener" href="' + esc(a.imagem) + '">ver assinatura</a>' : '<span class="chip">' + esc(a.situacao) + '</span>') +
       '</div></div>').join('')).join('');
 }
 $('tela-assinaturas').addEventListener('click', async ev => {
+  const whats = ev.target.closest('[data-whats]'), copiarInd = ev.target.closest('[data-copiar-ind]');
+  if (whats) { enviarWhats(aPendentes.find(a => a.id === whats.dataset.whats)); return; }
+  if (copiarInd) { copiarLinkIndividual(aPendentes.find(a => a.id === copiarInd.dataset.copiarInd)); return; }
   const assinar = ev.target.closest('[data-assinar]');
   const copiar = ev.target.closest('[data-copiar]');
   const trocar = ev.target.closest('[data-trocar]');
@@ -1284,6 +1330,7 @@ function formFunc(f) {
     campo('fNome', 'Nome completo', f.nome || '') +
     '<div class="linha"><div>' + campo('fCpf', 'CPF', f.cpf || '', 'inputmode="numeric"') + '</div><div>' + campo('fFuncao', 'Cargo / Função', f.funcao || '') + '</div></div>' +
     '<div class="linha"><div>' + campo('fAdm', 'Data de admissão', f.admissao || '', 'type="date"') + '</div><div>' + campo('fDem', 'Data de demissão', f.demissao || '', 'type="date"') + '</div></div>' +
+    campo('fCel', 'Celular (WhatsApp) — para receber os links de assinatura', formatarCel(f.celular || ''), 'inputmode="tel" placeholder="(66) 99999-1234"') +
     '<div class="linha"><div><label>Trabalha em</label><select id="fLocal">' + opcoesLocais(f.local) + '</select></div>' +
     '<div><label>Registrado em (empregador e CAEPF da ficha)</label><select id="fRegistro">' + opcoesLocais(f.registro || f.local, l => l.tipo !== 'Escritório') + '</select></div></div>' +
     '<label>Status</label><select id="fStatus"><option' + (f.status !== 'Inativo' ? ' selected' : '') + '>Ativo</option><option' + (f.status === 'Inativo' ? ' selected' : '') + '>Inativo</option></select>' +
@@ -1338,7 +1385,9 @@ function formFunc(f) {
     const lugar = tipo ? $('fMorLugar').value : '';
     if (tipo && !lugar) { alert('Escolha a ' + (tipo === 'Casa' ? 'casa' : 'vaga') + ', ou "Não mora na fazenda".'); return; }
     const dadosF = { id: f.id, nome: $('fNome').value, cpf: $('fCpf').value, funcao: $('fFuncao').value, local: $('fLocal').value,
-      registro: $('fRegistro').value, status: $('fStatus').value, admissao: $('fAdm').value, demissao: $('fDem').value, obs: $('fObs').value };
+      registro: $('fRegistro').value, status: $('fStatus').value, admissao: $('fAdm').value, demissao: $('fDem').value, obs: $('fObs').value, celular: $('fCel').value };
+    const celD = dadosF.celular.replace(/\D/g, '');
+    if (celD && (celD.length < 10 || celD.length > 11)) { alert('Celular inválido: informe DDD + número (ex.: 66 99999-1234).'); return; }
     if (!tipo) {
       // Sem moradia: salva sem esperar (confere o básico aqui para não perder o que foi digitado).
       if (!dadosF.nome.trim()) { alert('Informe o nome.'); return; }
@@ -1355,10 +1404,7 @@ function formFunc(f) {
     const itens = tipo === 'Alojamento' ? Array.from(document.querySelectorAll('#fMorItens .linha')).map(d => ({ item: d.querySelector('.fmItem').value, qtd: d.querySelector('.fmQtd').value })).filter(i => i.item) : [];
     const r = await executar('dormEntrada', [{ data: $('fMorData').value, moradiaId: moradiaId, quartoId: quartoId, vaga: vaga, funcIds: [String(id)], itens: itens }], 'Funcionário salvo', ['base', 'dorm']);
     if (!r.pendencias.length) { fecharDialogo(); return; }
-    const p = r.pendencias[0];
-    abrirDialogo('<h2>Funcionário salvo</h2><p>A assinatura de <b>' + esc(p.funcionario) + '</b> (' + esc(p.tipo) + ') foi para o <b>link da ' + esc(r.localNome) + '</b>.</p>' +
-      '<div class="acoes"><button class="btn" data-fechar>Ok</button><button class="btn sec" type="button" id="fAssinarAqui">Assinar neste aparelho</button></div>');
-    $('fAssinarAqui').onclick = () => abrirAssinatura(p, () => toast('Assinatura registrada'));
+    dialogoEnvio('Funcionário salvo', r.pendencias, r.localNome);
   };
 }
 
@@ -1366,6 +1412,8 @@ function formFunc(f) {
 function descMoradia(o) {
   return o.moradiaNome + (o.quartoNome ? ' · ' + o.quartoNome + ' · vaga ' + o.vaga : '') + ' (' + App.nomeLocal(o.local) + ')';
 }
+const formatarCel = c => { const d = String(c || '').replace(/\D/g, ''); return d.length === 11 ? '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7) : d.length === 10 ? '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6) : d; };
+
 /** Confere o CPF na tela (mesma regra do servidor), para não fechar o formulário à toa. */
 function cpfOk(v) {
   const c = String(v || '').replace(/\D/g, '');
@@ -1575,12 +1623,8 @@ function formLocal(l) {
     }
     const r = await executar('epiRegistrarEntrega', [dados], '', BE);
     limparEntrega();
-    if (r.escritorio) {
-      // No escritório o funcionário assina pelo link, no celular. "Assinar aqui" fica de reserva (ex.: RH já está no celular).
-      abrirDialogo('<h2>Entrega lançada</h2><p>A assinatura de <b>' + esc(r.pendencia.funcionario) + '</b> foi para o <b>link do Escritório</b>. Abra o link no celular e entregue para o funcionário assinar.</p>' +
-        '<div class="acoes"><button class="btn" data-fechar>Ok</button><button class="btn sec" id="enAssinarAqui" type="button">Assinar neste aparelho</button></div>');
-      $('enAssinarAqui').onclick = () => abrirAssinatura(r.pendencia, () => { toast('Entrega ' + r.documento + ' assinada'); });
-    } else toast('Entrega lançada. A assinatura foi para o link da ' + r.localNome + '.');
+    // Link individual ao celular do funcionário (preferido); o link do local fica de reserva.
+    dialogoEnvio('Entrega lançada (documento ' + r.documento + ')', [r.pendencia], r.localNome);
   };
   function limparEntrega() {
     $('enObs').value = ''; $('enFunc').value = ''; $('enItens').innerHTML = ''; novoItemEntrega();
@@ -2106,10 +2150,7 @@ function formLocal(l) {
     const r = await executar('dormEntrada', [dados], '', BD);
     limparEntrada();
     if (!r.pendencias.length) { toast('Entrada lançada (documento ' + r.documento + ')'); ir('painel'); return; }
-    abrirDialogo('<h2>Entrada lançada</h2><p>' + (r.pendencias.length > 1 ? 'As assinaturas de <b>' + r.pendencias.map(p => esc(p.funcionario)).join('</b> e <b>') + '</b> foram'
-      : 'A assinatura de <b>' + esc(r.pendencias[0].funcionario) + '</b> foi') + ' para o <b>link da ' + esc(r.localNome) + '</b>.</p>' +
-      '<div class="acoes"><button class="btn" data-fechar>Ok</button>' + r.pendencias.map((p, i) => '<button class="btn sec" type="button" data-assinar-aqui="' + i + '">Assinar neste aparelho' + (r.pendencias.length > 1 ? ' — ' + esc(p.funcionario.split(' ')[0]) : '') + '</button>').join('') + '</div>');
-    document.querySelectorAll('[data-assinar-aqui]').forEach(b => b.onclick = () => abrirAssinatura(r.pendencias[Number(b.dataset.assinarAqui)], () => toast('Assinatura registrada')));
+    dialogoEnvio('Entrada lançada (documento ' + r.documento + ')', r.pendencias, r.localNome);
     ir('painel');
   };
 
@@ -2168,9 +2209,7 @@ function formLocal(l) {
     }
     const r = await executar('dormEntregarItens', [dados], '', BD);
     $('diItens').innerHTML = ''; $('diObs').value = ''; montarItens();
-    abrirDialogo('<h2>Entrega lançada</h2><p>A assinatura de <b>' + esc(r.pendencia.funcionario) + '</b> foi para o <b>link da ' + esc(r.localNome) + '</b>.</p>' +
-      '<div class="acoes"><button class="btn" data-fechar>Ok</button><button class="btn sec" type="button" id="diAssinarAqui">Assinar neste aparelho</button></div>');
-    $('diAssinarAqui').onclick = () => abrirAssinatura(r.pendencia, () => toast('Assinatura registrada'));
+    dialogoEnvio('Entrega lançada (documento ' + r.documento + ')', [r.pendencia], r.localNome);
   };
 
   /* ---------- Histórico ---------- */

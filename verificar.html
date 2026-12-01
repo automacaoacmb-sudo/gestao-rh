@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta name="theme-color" content="#1f4030">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<script>
+/* Telas fora do Google (GitHub Pages): google.script.run vira chamada à porta de entrada do servidor (doPost). */
+(function () {
+  if (window.google && window.google.script) return; // aberta pelo Apps Script: usa o caminho do Google
+  var API = "https://script.google.com/macros/s/AKfycbx4egZ9mVr4v12PKrMyHyDW0KltjX91xQlZbk2a1zRmF4XWqesajNIxWGzbLrMiUQ/exec";
+  function rodar(fn, args, ok, erro, tentativa) {
+    tentativa = tentativa || 0;
+    fetch(API, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { if (j.ok) { if (ok) ok(j.valor); } else if (erro) erro(new Error(j.erro)); })
+      .catch(function () {
+        // falha de rede: tenta mais uma vez antes de avisar
+        if (tentativa < 1) return setTimeout(function () { rodar(fn, args, ok, erro, tentativa + 1); }, 1500);
+        if (erro) erro(new Error('Sem conexão com o servidor. Confira a internet e tente de novo.'));
+      });
+  }
+  function chamada() {
+    var h = {};
+    var p = new Proxy({}, { get: function (_, k) {
+      if (k === 'withSuccessHandler') return function (f) { h.ok = f; return p; };
+      if (k === 'withFailureHandler') return function (f) { h.erro = f; return p; };
+      return function () { rodar(k, Array.prototype.slice.call(arguments), h.ok, h.erro); };
+    } });
+    return p;
+  }
+  window.google = { script: {
+    get run() { return chamada(); },
+    url: { getLocation: function (f) { var q = {}; new URLSearchParams(location.search).forEach(function (v, k) { q[k] = v; }); f({ parameter: q, hash: location.hash.slice(1) }); } }
+  } };
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+})();
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verificar documento</title>
+<style>
+  :root { --verde: #244c38; --verde-claro: #eaf1ec; --fundo: #f4f6f5; --texto: #202a24; --suave: #6b776f; --borda: #dfe5e1; --erro: #b42318; --erro-fundo: #fdecea; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--fundo); color: var(--texto); }
+  header { background: var(--verde); color: #fff; padding: 14px 16px; }
+  header h1 { font-size: 17px; margin: 0; }
+  main { max-width: 520px; margin: 0 auto; padding: 16px; }
+  .cartao { background: #fff; border: 1px solid var(--borda); border-radius: 12px; padding: 16px; margin-bottom: 12px; }
+  label { display: block; font-size: 13px; color: var(--suave); margin-bottom: 4px; }
+  .linha { display: flex; gap: 8px; }
+  input { flex: 1; font: inherit; font-size: 18px; letter-spacing: 2px; text-transform: uppercase; padding: 11px; border: 1px solid var(--borda); border-radius: 8px; min-width: 0; }
+  button { font: inherit; border: 0; border-radius: 10px; padding: 11px 16px; background: var(--verde); color: #fff; font-weight: 600; cursor: pointer; }
+  .ok, .falha { border-radius: 12px; padding: 16px; }
+  .ok { background: var(--verde-claro); color: var(--verde); }
+  .falha { background: var(--erro-fundo); color: var(--erro); }
+  .ok b, .falha b { display: block; font-size: 18px; margin-bottom: 6px; }
+  dl { margin: 10px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; color: var(--texto); font-size: 15px; }
+  dt { color: var(--suave); }
+  dd { margin: 0; }
+  small { color: var(--suave); display: block; margin-top: 10px; font-size: 13px; }
+</style>
+</head>
+<body>
+<header><h1>Verificar documento · Gestão RH - Acmb</h1></header>
+<main>
+  <div class="cartao">
+    <label for="codigo">Código de verificação (impresso na ficha, embaixo da assinatura)</label>
+    <div class="linha"><input id="codigo" placeholder="A1B2-C3D4-E5F6" autocomplete="off" spellcheck="false"><button id="verificar">Verificar</button></div>
+  </div>
+  <div id="resultado"></div>
+  <small>Esta verificação recalcula o selo SHA-256 da assinatura com os dados guardados no sistema. Se algo foi alterado depois da assinatura, o resultado aparece como não confere.</small>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function verificar() {
+  const c = $('codigo').value.trim();
+  if (!c) return;
+  $('resultado').innerHTML = '<div class="cartao">Verificando…</div>';
+  google.script.run.withSuccessHandler(r => {
+    if (!r.encontrado) { $('resultado').innerHTML = '<div class="falha"><b>✘ Código não encontrado</b>Confira se digitou os 12 caracteres corretamente.</div>'; return; }
+    const dados = '<dl><dt>Funcionário</dt><dd>' + esc(r.funcionario) + '</dd><dt>Documento</dt><dd>' + esc(r.tipo) + '</dd>' +
+      '<dt>Assinado em</dt><dd>' + esc(r.assinadaEm) + '</dd><dt>Local</dt><dd>' + esc(r.local) + '</dd><dt>Código</dt><dd>' + esc(r.codigo) + '</dd></dl>';
+    $('resultado').innerHTML = r.valido
+      ? '<div class="ok"><b>✔ Documento original</b>A assinatura e os dados conferem com o registro do sistema.' + dados + '</div>'
+      : '<div class="falha"><b>✘ Não confere</b>' + esc(r.motivo) + dados + '</div>';
+  }).withFailureHandler(e => {
+    $('resultado').innerHTML = '<div class="falha"><b>Não foi possível verificar</b>' + esc(String(e.message || e).replace(/^Error:\s*/, '')) + '</div>';
+  }).verificarCodigo(c);
+}
+$('verificar').onclick = verificar;
+$('codigo').onkeydown = ev => { if (ev.key === 'Enter') verificar(); };
+google.script.url.getLocation(loc => { const v = loc.parameter && loc.parameter.v; if (v) { $('codigo').value = v; verificar(); } });
+</script>
+</body>
+</html>

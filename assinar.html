@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta name="theme-color" content="#1f4030">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest-assinar.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<script>
+/* Telas fora do Google (GitHub Pages): google.script.run vira chamada à porta de entrada do servidor (doPost). */
+(function () {
+  if (window.google && window.google.script) return; // aberta pelo Apps Script: usa o caminho do Google
+  var API = "https://script.google.com/macros/s/AKfycbx4egZ9mVr4v12PKrMyHyDW0KltjX91xQlZbk2a1zRmF4XWqesajNIxWGzbLrMiUQ/exec";
+  function rodar(fn, args, ok, erro, tentativa) {
+    tentativa = tentativa || 0;
+    fetch(API, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { if (j.ok) { if (ok) ok(j.valor); } else if (erro) erro(new Error(j.erro)); })
+      .catch(function () {
+        // falha de rede: tenta mais uma vez antes de avisar
+        if (tentativa < 1) return setTimeout(function () { rodar(fn, args, ok, erro, tentativa + 1); }, 1500);
+        if (erro) erro(new Error('Sem conexão com o servidor. Confira a internet e tente de novo.'));
+      });
+  }
+  function chamada() {
+    var h = {};
+    var p = new Proxy({}, { get: function (_, k) {
+      if (k === 'withSuccessHandler') return function (f) { h.ok = f; return p; };
+      if (k === 'withFailureHandler') return function (f) { h.erro = f; return p; };
+      return function () { rodar(k, Array.prototype.slice.call(arguments), h.ok, h.erro); };
+    } });
+    return p;
+  }
+  window.google = { script: {
+    get run() { return chamada(); },
+    url: { getLocation: function (f) { var q = {}; new URLSearchParams(location.search).forEach(function (v, k) { q[k] = v; }); f({ parameter: q, hash: location.hash.slice(1) }); } }
+  } };
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+})();
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Assinaturas</title>
+<style>
+  :root { --verde: #244c38; --verde-claro: #eaf1ec; --fundo: #f4f6f5; --texto: #202a24; --suave: #6b776f; --borda: #dfe5e1;
+    --alerta: #b54708; --alerta-fundo: #fff4e5; --erro: #b42318; --erro-fundo: #fdecea; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--fundo); color: var(--texto); }
+  header { background: var(--verde); color: #fff; padding: 12px 16px; position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  header h1 { font-size: 17px; margin: 0; }
+  header small { opacity: .85; font-size: 12px; display: block; }
+  header button { background: rgba(255,255,255,.15); color: #fff; border: 0; border-radius: 8px; padding: 8px 12px; font: inherit; font-size: 14px; cursor: pointer; }
+  main { max-width: 640px; margin: 0 auto; padding: 16px; }
+  .cartao { background: #fff; border: 1px solid var(--borda); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  .pend { cursor: pointer; display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+  .pend small { color: var(--suave); display: block; white-space: pre-line; font-size: 13px; margin-top: 2px; }
+  .chip { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 99px; background: #eef1ef; color: var(--suave); white-space: nowrap; }
+  .chip.atraso { background: var(--alerta-fundo); color: var(--alerta); }
+  h2 { font-size: 18px; margin: 0 0 10px; }
+  label { display: block; font-size: 13px; color: var(--suave); margin: 10px 0 4px; }
+  input, textarea { width: 100%; font: inherit; padding: 11px; border: 1px solid var(--borda); border-radius: 8px; }
+  .btn { font: inherit; border: 0; border-radius: 10px; padding: 13px 18px; cursor: pointer; background: var(--verde); color: #fff; font-weight: 600; }
+  .btn.sec { background: var(--verde-claro); color: var(--verde); }
+  .btn.perigo { background: var(--erro-fundo); color: var(--erro); }
+  .acoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  .acoes .btn.grande { flex: 1; }
+  .vazio { text-align: center; color: var(--suave); padding: 30px 10px; }
+  .aviso { background: var(--alerta-fundo); color: var(--alerta); border-radius: 8px; padding: 8px 10px; font-size: 13px; margin-top: 8px; white-space: pre-line; }
+  .sucesso { background: var(--verde-claro); color: var(--verde); border-radius: 12px; padding: 16px; text-align: center; font-weight: 600; margin-bottom: 12px; }
+  #carregando { position: fixed; inset: 0; background: rgba(255,255,255,.7); display: none; align-items: center; justify-content: center; z-index: 30; font-weight: 600; color: var(--verde); }
+  .escondido { display: none !important; }
+</style>
+<!-- Quadro de assinatura com o dedo (usado na tela do sistema e no link da fazenda) -->
+<style>
+  .pad-caixa { position: relative; border: 2px dashed var(--borda, #ccc); border-radius: 10px; background: #fff; touch-action: none; }
+  .pad-caixa canvas { display: block; width: 100%; height: 280px; border-radius: 10px; cursor: crosshair; }
+  .pad-caixa .pad-linha { position: absolute; left: 16px; right: 16px; bottom: 44px; border-bottom: 1px solid #c9d1cc; pointer-events: none; }
+  .pad-caixa .pad-dica { position: absolute; left: 0; right: 0; bottom: 18px; text-align: center; font-size: 12px; color: #8a958f; pointer-events: none; }
+  .termo { font-size: 12px; color: var(--suave, #555); background: #f6f7f6; border-radius: 8px; padding: 10px; max-height: 140px; overflow: auto; margin: 8px 0; }
+  .oque { white-space: pre-wrap; font-size: 14px; background: #fbfcfb; border: 1px solid var(--borda, #ddd); border-radius: 8px; padding: 10px; }
+  /* Padrão das pendências: lista (Nome · Tipo de documento · Data) e detalhe (itens ou documento + assinatura) */
+  .ass-linha { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; flex: 1; min-width: 0; }
+  .ass-linha .ass-nome { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+  .ass-linha .ass-tipo { font-size: 14px; color: var(--verde, #1f6f43); }
+  .ass-linha .ass-data { font-size: 13px; color: var(--suave, #5f6b64); white-space: nowrap; }
+  @media (max-width: 480px) { .ass-linha { grid-template-columns: minmax(0, 1fr) auto; } .ass-linha .ass-tipo { grid-column: 1; grid-row: 2; } .ass-linha .ass-data { grid-column: 2; grid-row: 1 / 3; } }
+  .ass-sub { font-size: 14px; color: var(--suave, #5f6b64); margin: -6px 0 10px; }
+  .ass-itens { width: 100%; border-collapse: collapse; font-size: 14px; margin: 4px 0 8px; }
+  .ass-itens th { text-align: left; font-size: 12px; font-weight: 600; color: var(--suave, #5f6b64); border-bottom: 1px solid var(--borda, #ddd); padding: 6px 4px; }
+  .ass-itens td { border-bottom: 1px solid #eef1ef; padding: 7px 4px; vertical-align: top; }
+  .ass-itens .num { text-align: right; white-space: nowrap; }
+  .ass-cpf { background: #f6f7f6; border-radius: 10px; padding: 12px; margin: 10px 0; }
+  .ass-cpf label { margin-top: 0; }
+  .ass-cpf-linha { display: flex; gap: 8px; }
+  .ass-cpf-linha input { width: 7.5em; font-size: 22px; letter-spacing: 6px; text-align: center; }
+  .ass-aceite { font-size: 13px; color: var(--verde, #1f6f43); background: var(--verde-claro, #e7f3ec); border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
+  .ass-doc { white-space: pre-wrap; font-size: 14px; background: #fbfcfb; border: 1px solid var(--borda, #ddd); border-radius: 8px; padding: 12px; max-height: 50vh; overflow: auto; }
+</style>
+<script>
+const escA = s => String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/** Linha padrão da lista de pendências: Nome · Tipo de documento · Data. */
+function assinaturaLinhaHtml(p) {
+  const data = (p.criadaEm || '').slice(0, 5);
+  const dias = p.situacao && p.situacao !== 'Pendente' ? '' : (p.dias ? ' · ' + p.dias + ' dia(s)' : ' · hoje');
+  return '<div class="ass-linha"><div class="ass-nome">' + escA(p.funcionario) + '</div><div class="ass-tipo">' + escA(p.tipo || 'Documento') + '</div>' +
+    '<div class="ass-data">' + escA(data) + dias + '</div></div>';
+}
+
+/** Detalhe padrão ao abrir: entrega → tabela de itens; documento → texto do documento. Depois vem o termo. */
+function assinaturaDetalheHtml(p) {
+  let h = '<h2>' + escA(p.funcionario) + '</h2><div class="ass-sub">' + escA(p.tipo || 'Documento') + (p.funcao ? ' · ' + escA(p.funcao) : '') + '</div>';
+  if (p.itens && p.itens.length) {
+    if (p.resumo) h += '<div class="ass-sub" style="margin-top:0">' + escA(p.resumo) + '</div>';
+    const temUn = p.itens.some(i => i.un), temCa = p.itens.some(i => i.ca);
+    h += '<table class="ass-itens"><thead><tr><th class="num">Qtd</th>' + (temUn ? '<th>Un</th>' : '') + '<th>Item</th>' + (temCa ? '<th>CA</th>' : '') + '</tr></thead><tbody>' +
+      p.itens.map(i => '<tr><td class="num">' + escA(i.qtd) + '</td>' + (temUn ? '<td>' + escA(i.un) + '</td>' : '') + '<td>' + escA(i.item) + '</td>' + (temCa ? '<td>' + escA(i.ca) + '</td>' : '') + '</tr>').join('') + '</tbody></table>';
+  } else if (p.documento) h += '<div class="ass-doc">' + escA(p.documento) + '</div>';
+  else if (p.oQue) h += '<div class="oque">' + escA(p.oQue) + '</div>';
+  if (p.termo) h += '<div class="termo">' + escA(p.termo) + '</div>';
+  return h;
+}
+
+/* ---------- Evidências: CPF antes do quadro e aparelho (sem perguntar nada ao usuário). GPS: não usado por enquanto. ---------- */
+
+/** Código fixo deste aparelho (criado na primeira vez e guardado no navegador) + modelo/navegador. */
+function evidenciasAparelho() {
+  let id = '';
+  try { id = localStorage.getItem('rh-acmb-aparelho') || ''; } catch (e) { }
+  if (!id) {
+    id = Array.from(crypto.getRandomValues(new Uint8Array(8))).map(b => b.toString(16).padStart(2, '0')).join('');
+    try { localStorage.setItem('rh-acmb-aparelho', id); } catch (e) { }
+  }
+  return { aparelho: id, modelo: navigator.userAgent };
+}
+
+/**
+ * Etapa de assinatura: pede os 4 últimos dígitos do CPF; se o servidor confirmar (conferir(cpf4)),
+ * mostra o aceite e libera o quadro. Devolve { liberado(), pad(), evidencias() }.
+ */
+function criarEtapaAssinatura(caixa, p, conferir, aoLiberar) {
+  caixa.innerHTML = '<div class="ass-cpf"><label>Para liberar a assinatura, <b>' + escA(p.funcionario) + '</b> digita os <b>4 últimos dígitos do CPF</b>:</label>' +
+    '<div class="ass-cpf-linha"><input class="cpf4" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000"><button class="btn" type="button">Continuar</button></div></div>' +
+    '<div class="ass-quadro escondido"><div class="ass-aceite">✔ CPF conferido. ' + escA(p.aceite || '') + '</div><div class="ass-pad"></div></div>';
+  const inp = caixa.querySelector('.cpf4');
+  let pad = null, cpf4 = '';
+  async function continuar() {
+    const v = inp.value.replace(/\D/g, '');
+    if (v.length !== 4) { alert('Digite os 4 últimos dígitos do CPF.'); return; }
+    await conferir(v); // em caso de erro, a tela já avisa
+    cpf4 = v;
+    caixa.querySelector('.ass-cpf').classList.add('escondido');
+    caixa.querySelector('.ass-quadro').classList.remove('escondido');
+    pad = criarPadAssinatura(caixa.querySelector('.ass-pad'));
+    if (aoLiberar) aoLiberar();
+  }
+  caixa.querySelector('.ass-cpf .btn').onclick = () => continuar().catch(() => { });
+  inp.onkeydown = ev => { if (ev.key === 'Enter') continuar().catch(() => { }); };
+  setTimeout(() => inp.focus(), 50);
+  return {
+    liberado: () => !!pad,
+    pad: () => pad,
+    async evidencias() { return Object.assign({ cpf4: cpf4 }, evidenciasAparelho()); }
+  };
+}
+
+/** Cria o quadro de assinatura dentro de "caixa". Devolve { limpar(), vazio(), imagem() }. */
+function criarPadAssinatura(caixa) {
+  caixa.classList.add('pad-caixa');
+  caixa.innerHTML = '<canvas></canvas><div class="pad-linha"></div><div class="pad-dica">Assine aqui com o dedo</div>';
+  const cv = caixa.querySelector('canvas');
+  const ctx = cv.getContext('2d');
+  let tracos = 0, desenhando = false, ultimo = null;
+  function ajustar() {
+    const r = cv.getBoundingClientRect();
+    const escala = Math.min(window.devicePixelRatio || 1, 3);
+    cv.width = Math.max(1, Math.round(r.width * escala)); cv.height = Math.max(1, Math.round(r.height * escala));
+    ctx.setTransform(escala, 0, 0, escala, 0, 0);
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, r.width, r.height);
+    ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#0b2a6b';
+    tracos = 0;
+  }
+  const ponto = ev => { const r = cv.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; };
+  // Traço suave: usa todos os pontos que o celular registra (getCoalescedEvents) e liga por curvas (ponto médio).
+  let meio = null;
+  function seguir(p) {
+    const m = { x: (ultimo.x + p.x) / 2, y: (ultimo.y + p.y) / 2 };
+    ctx.beginPath(); ctx.moveTo(meio.x, meio.y); ctx.quadraticCurveTo(ultimo.x, ultimo.y, m.x, m.y); ctx.stroke();
+    meio = m; ultimo = p; tracos++;
+  }
+  cv.addEventListener('pointerdown', ev => {
+    ev.preventDefault(); cv.setPointerCapture(ev.pointerId); desenhando = true;
+    ultimo = meio = ponto(ev);
+    ctx.beginPath(); ctx.arc(ultimo.x, ultimo.y, ctx.lineWidth / 2, 0, Math.PI * 2); ctx.fillStyle = '#0b2a6b'; ctx.fill(); tracos++;
+  });
+  cv.addEventListener('pointermove', ev => {
+    if (!desenhando) return;
+    ev.preventDefault();
+    const evs = ev.getCoalescedEvents ? ev.getCoalescedEvents() : [];
+    (evs.length ? evs : [ev]).forEach(e => seguir(ponto(e)));
+  });
+  const parar = () => {
+    if (desenhando && ultimo && meio) { ctx.beginPath(); ctx.moveTo(meio.x, meio.y); ctx.lineTo(ultimo.x, ultimo.y); ctx.stroke(); }
+    desenhando = false;
+  };
+  // Com o dedo "capturado", o traço continua mesmo se passar da borda; só para ao soltar.
+  cv.addEventListener('pointerup', parar); cv.addEventListener('pointercancel', parar);
+  requestAnimationFrame(ajustar);
+  return {
+    limpar: ajustar,
+    vazio: () => tracos < 3,
+    imagem: () => cv.toDataURL('image/png')
+  };
+}
+</script>
+
+</head>
+<body>
+<header>
+  <div><h1 id="titulo">Assinaturas</h1><small id="subtitulo"></small></div>
+  <button id="atualizar">Atualizar</button>
+</header>
+<main>
+  <!-- Lista de pendências -->
+  <section id="telaLista" class="escondido">
+    <div id="msgSucesso"></div>
+    <div id="lista"></div>
+  </section>
+
+  <!-- Assinar uma pendência -->
+  <section id="telaAssinar" class="escondido">
+    <div class="cartao">
+      <div id="aDetalhe"></div>
+      <div id="pad"></div>
+      <div class="acoes escondido" id="acoesPad">
+        <button class="btn grande" id="confirmar">Confirmar assinatura</button>
+        <button class="btn sec" id="limpar">Limpar</button>
+      </div>
+      <div class="acoes">
+        <button class="btn sec" id="voltar">Voltar</button>
+        <button class="btn perigo" id="problema">Informar problema</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="telaErro" class="escondido"><div class="cartao vazio" id="erro"></div></section>
+</main>
+<div id="carregando">Aguarde…</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let chave = '', dados = null, atual = null, etapa = null;
+
+function chamar(fn, ...args) {
+  return new Promise((ok, falha) => {
+    google.script.run.withSuccessHandler(ok).withFailureHandler(e => falha(e && e.message ? e : new Error(String(e))))[fn](...args);
+  });
+}
+async function executar(fn, ...args) {
+  $('carregando').style.display = 'flex';
+  try { return await chamar(fn, ...args); }
+  catch (e) { alert(e.message.replace(/^Error:\s*/, '')); throw e; }
+  finally { $('carregando').style.display = 'none'; }
+}
+function mostrar(id) { ['telaLista', 'telaAssinar', 'telaErro'].forEach(t => $(t).classList.toggle('escondido', t !== id)); window.scrollTo(0, 0); }
+
+async function carregar() {
+  try {
+    dados = await chamar('fazendaDados', chave);
+  } catch (e) {
+    $('erro').textContent = e.message.replace(/^Error:\s*/, '');
+    mostrar('telaErro'); return;
+  }
+  $('titulo').textContent = dados.local;
+  $('subtitulo').textContent = 'Assinaturas pendentes · ' + dados.sistema;
+  const p = dados.pendentes;
+  $('lista').innerHTML = !p.length ? '<div class="cartao vazio">Nenhuma assinatura pendente. 👍</div>' :
+    '<p style="color:var(--suave);font-size:14px;margin:0 0 8px">' + p.length + ' pendente(s). Toque na linha para colher a assinatura.</p>' +
+    p.map(x => '<div class="cartao pend" data-id="' + esc(x.id) + '"><div style="flex:1;min-width:0">' + assinaturaLinhaHtml(x) +
+      (x.problema ? '<div class="aviso">Problema informado: ' + esc(x.problema) + '</div>' : '') + '</div>' +
+      (x.dias >= 3 ? '<span class="chip atraso">atrasada</span>' : '') + '</div>').join('');
+  mostrar('telaLista');
+}
+
+$('lista').addEventListener('click', ev => {
+  const c = ev.target.closest('[data-id]');
+  if (!c) return;
+  atual = dados.pendentes.find(x => x.id === c.dataset.id);
+  $('msgSucesso').innerHTML = '';
+  $('aDetalhe').innerHTML = assinaturaDetalheHtml(atual);
+  mostrar('telaAssinar');
+  $('acoesPad').classList.add('escondido');
+  etapa = criarEtapaAssinatura($('pad'), atual, cpf4 => executar('fazendaConferirCpf', chave, atual.id, cpf4), () => $('acoesPad').classList.remove('escondido'));
+});
+$('limpar').onclick = () => etapa && etapa.pad() && etapa.pad().limpar();
+$('voltar').onclick = () => mostrar('telaLista');
+$('confirmar').onclick = async () => {
+  const pad = etapa && etapa.pad();
+  if (!pad) { alert('Confirme o CPF primeiro.'); return; }
+  if (pad.vazio()) { alert('Peça para o funcionário assinar no quadro.'); return; }
+  await executar('fazendaAssinar', chave, atual.id, pad.imagem(), await etapa.evidencias());
+  $('msgSucesso').innerHTML = '<div class="sucesso">✔ Assinatura de ' + esc(atual.funcionario) + ' registrada.</div>';
+  await carregar();
+};
+$('problema').onclick = async () => {
+  const t = prompt('Qual é o problema? (ex.: funcionário diz que não recebeu, tamanho errado)');
+  if (!t) return;
+  await executar('fazendaInformarProblema', chave, atual.id, t, '');
+  alert('Problema enviado ao RH. A assinatura continua pendente até o RH corrigir.');
+  await carregar();
+};
+$('atualizar').onclick = () => carregar();
+
+google.script.url.getLocation(loc => { chave = (loc.parameter && loc.parameter.f) || ''; carregar(); });
+</script>
+</body>
+</html>

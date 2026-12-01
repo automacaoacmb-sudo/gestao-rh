@@ -1,0 +1,2343 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta name="theme-color" content="#1f4030">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<script>
+/* Telas fora do Google (GitHub Pages): google.script.run vira chamada à porta de entrada do servidor (doPost). */
+(function () {
+  if (window.google && window.google.script) return; // aberta pelo Apps Script: usa o caminho do Google
+  var API = "https://script.google.com/macros/s/AKfycbx4egZ9mVr4v12PKrMyHyDW0KltjX91xQlZbk2a1zRmF4XWqesajNIxWGzbLrMiUQ/exec";
+  function rodar(fn, args, ok, erro, tentativa) {
+    tentativa = tentativa || 0;
+    fetch(API, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { if (j.ok) { if (ok) ok(j.valor); } else if (erro) erro(new Error(j.erro)); })
+      .catch(function () {
+        // falha de rede: tenta mais uma vez antes de avisar
+        if (tentativa < 1) return setTimeout(function () { rodar(fn, args, ok, erro, tentativa + 1); }, 1500);
+        if (erro) erro(new Error('Sem conexão com o servidor. Confira a internet e tente de novo.'));
+      });
+  }
+  function chamada() {
+    var h = {};
+    var p = new Proxy({}, { get: function (_, k) {
+      if (k === 'withSuccessHandler') return function (f) { h.ok = f; return p; };
+      if (k === 'withFailureHandler') return function (f) { h.erro = f; return p; };
+      return function () { rodar(k, Array.prototype.slice.call(arguments), h.ok, h.erro); };
+    } });
+    return p;
+  }
+  window.google = { script: {
+    get run() { return chamada(); },
+    url: { getLocation: function (f) { var q = {}; new URLSearchParams(location.search).forEach(function (v, k) { q[k] = v; }); f({ parameter: q, hash: location.hash.slice(1) }); } }
+  } };
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+})();
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gestão RH - Acmb</title>
+<style>
+  /* ===== Identidade visual (modelo aprovado em 12/2026) ===== */
+  :root {
+    --brand: #244c38; --brand-2: #32684d; --brand-soft: #eaf1ec; --side: #1f4030;
+    --fundo: #f4f6f5; --cartao: #fff; --surface-2: #f8faf8;
+    --texto: #202a24; --suave: #6b776f; --borda: #dfe5e1; --borda-2: #edf0ed;
+    --alerta: #98621a; --alerta-fundo: #fff5e5; --erro: #a43b35; --erro-fundo: #fbeeed; --ok: #2d704c; --ok-fundo: #eaf4ed;
+    --sombra: 0 8px 24px rgba(26,46,34,.06); --raio: 12px;
+    --sidebar: 252px; --sidebar-mini: 68px; --topbar: 64px;
+    /* nomes antigos (usados pelos módulos) apontam para a nova paleta */
+    --verde: var(--brand); --verde-claro: var(--brand-soft);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fundo); color: var(--texto); font: 14px/1.5 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  button, input, select, textarea { font: inherit; }
+  button { cursor: pointer; }
+
+  /* ----- Menu lateral (por módulos, recolhível) ----- */
+  .sidebar { position: fixed; inset: 0 auto 0 0; width: var(--sidebar); background: var(--side); color: #eaf1ec; display: flex; flex-direction: column; z-index: 40; transition: width .18s; }
+  .brand { display: flex; align-items: center; gap: 11px; padding: 18px 18px 16px; border-bottom: 1px solid rgba(255,255,255,.12); min-height: var(--topbar); }
+  .brand-mark { width: 36px; height: 36px; flex: none; border-radius: 10px; background: #e8f0ea; color: var(--brand); display: grid; place-items: center; font-weight: 800; font-size: 16px; }
+  .brand strong { display: block; font-size: 15px; letter-spacing: .02em; white-space: nowrap; }
+  .brand small { display: block; color: #b9c9bf; font-size: 10.5px; letter-spacing: .08em; white-space: nowrap; }
+  .menu { flex: 1; overflow-y: auto; padding: 10px 10px 16px; }
+  .menu-sec { padding: 16px 10px 6px; color: #9eb4a5; font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; }
+  .menu button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 11px; border: 0; border-radius: 8px; background: transparent; color: #d7e2da; text-align: left; font-weight: 500; white-space: nowrap; }
+  .menu button:hover { background: rgba(255,255,255,.08); }
+  .menu .ico { width: 20px; flex: none; text-align: center; font-size: 15px; }
+  .menu .rot { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+  .menu .seta { font-size: 11px; opacity: .7; transition: transform .15s; }
+  .menu .grupo.aberto > .grupo-cab .seta { transform: rotate(90deg); }
+  .menu .grupo-itens { display: none; padding: 2px 0 4px 30px; }
+  .menu .grupo.aberto > .grupo-itens { display: block; }
+  .menu .grupo-itens button { padding: 7px 10px; font-size: 13px; color: #c3d3c8; }
+  .menu button.ativo { background: #e9f0eb; color: #204432; font-weight: 700; }
+  .menu .grupo.tem-ativo > .grupo-cab { color: #fff; font-weight: 650; }
+  .menu .contador { background: #d9a548; color: #2a1d05; border-radius: 99px; font-size: 10.5px; font-weight: 800; padding: 1px 7px; }
+  .side-bottom { border-top: 1px solid rgba(255,255,255,.12); padding: 12px; display: flex; align-items: center; gap: 10px; }
+  .avatar { width: 34px; height: 34px; flex: none; border-radius: 50%; background: #dce8df; color: var(--brand); display: grid; place-items: center; font-weight: 700; font-size: 12px; border: 0; }
+  .side-user { flex: 1; min-width: 0; font-size: 12px; color: #fff; line-height: 1.3; }
+  .side-user small { color: #b9c9bf; display: block; }
+  .side-user b, .side-user small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .recolher { border: 0; background: rgba(255,255,255,.08); color: #d7e2da; border-radius: 8px; width: 30px; height: 30px; flex: none; }
+  /* recolhido: só ícones */
+  body.menu-mini .sidebar { width: var(--sidebar-mini); }
+  body.menu-mini .brand { padding: 14px 16px; }
+  body.menu-mini .brand > div:last-child, body.menu-mini .menu-sec, body.menu-mini .menu .rot, body.menu-mini .menu .seta,
+  body.menu-mini .menu .grupo-itens, body.menu-mini .side-user, body.menu-mini .menu .contador { display: none !important; }
+  body.menu-mini .menu button { justify-content: center; padding: 10px 0; }
+  body.menu-mini .side-bottom { flex-direction: column; }
+  body.menu-mini .recolher { transform: rotate(180deg); }
+
+  /* ----- Área de trabalho ----- */
+  .workspace { margin-left: var(--sidebar); min-height: 100vh; transition: margin .18s; }
+  body.menu-mini .workspace { margin-left: var(--sidebar-mini); }
+  .topbar { height: var(--topbar); background: rgba(255,255,255,.94); border-bottom: 1px solid var(--borda); display: flex; align-items: center; gap: 12px; padding: 0 28px; position: sticky; top: 0; z-index: 30; backdrop-filter: blur(10px); }
+  .crumb { flex: 1; min-width: 0; color: var(--suave); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .crumb b { color: var(--texto); font-weight: 600; }
+  .crumb .sep { padding: 0 7px; color: #aab4ad; }
+  .top-pill { background: var(--brand-soft); color: var(--brand); padding: 6px 10px; border-radius: 7px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .icon-btn { border: 1px solid var(--borda); background: #fff; border-radius: 8px; width: 36px; height: 36px; color: var(--suave); font-size: 16px; flex: none; }
+  #menuCel { display: none; }
+  main { max-width: 1400px; margin: 0 auto; padding: 26px 30px 48px; }
+  .page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 18px; margin-bottom: 20px; }
+  .eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--suave); font-weight: 700; }
+  .page-head h1 { font-size: 24px; line-height: 1.2; margin: 4px 0 4px; letter-spacing: -.02em; }
+  .subtitle { color: var(--suave); margin: 0; font-size: 13px; }
+
+  /* Sem login: só a caixa de entrada, centralizada */
+  body.deslogado .sidebar, body.deslogado .topbar, body.deslogado .page-head { display: none; }
+  body.deslogado .workspace { margin-left: 0; }
+  body.deslogado main { max-width: 440px; padding-top: 8vh; }
+  .login-marca { text-align: center; margin-bottom: 18px; }
+  .login-marca .brand-mark { margin: 0 auto 10px; width: 48px; height: 48px; font-size: 20px; background: var(--brand); color: #fff; }
+
+  /* ----- Componentes ----- */
+  h2 { font-size: 15px; margin: 0 0 12px; }
+  h3 { font-size: 14px; margin: 16px 0 8px; }
+  .cartao { background: var(--cartao); border: 1px solid var(--borda); border-radius: var(--raio); box-shadow: var(--sombra); padding: 18px 20px; margin-bottom: 16px; }
+  label { display: block; font-size: 11.5px; color: var(--suave); font-weight: 650; margin: 12px 0 5px; }
+  input, select, textarea { width: 100%; border: 1px solid #d7dfd9; border-radius: 8px; background: #fff; padding: 9px 11px; color: var(--texto); outline: none; min-height: 38px; }
+  input[type=checkbox], input[type=radio] { width: auto; min-height: 0; }
+  input:focus, select:focus, textarea:focus { border-color: #6c987b; box-shadow: 0 0 0 3px rgba(50,104,77,.12); }
+  .linha { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .linha3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+  .btn { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+  button.btn, a.btn { border: 1px solid transparent; border-radius: 8px; padding: 9px 15px; background: var(--brand); color: #fff; font-weight: 650; min-height: 38px; }
+  button.btn:hover, a.btn:hover { background: var(--brand-2); }
+  .btn.sec { background: #fff; border-color: var(--borda); color: var(--texto); }
+  .btn.sec:hover { background: var(--surface-2); border-color: #c7d3cb; }
+  .btn.perigo { background: var(--erro-fundo); color: var(--erro); }
+  .btn.perigo:hover { background: #f6dedc; }
+  .btn.pequeno { padding: 6px 11px; font-size: 12px; min-height: 30px; }
+  button.btn:disabled { opacity: .5; cursor: default; }
+  .acoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+  .item { border: 1px solid var(--borda); border-radius: 10px; padding: 12px; margin-top: 10px; background: var(--surface-2); }
+  .item .topo { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--suave); font-weight: 600; }
+  .nota-orig { font-size: 12px; color: var(--suave); background: #eef1ef; border-radius: 6px; padding: 6px 8px; margin-bottom: 4px; }
+  .aviso { background: var(--alerta-fundo); color: var(--alerta); border-radius: 8px; padding: 9px 12px; font-size: 12.5px; margin-top: 10px; }
+  .aviso.neutro { background: #f1f4f2; color: var(--suave); }
+  .erro { background: var(--erro-fundo); color: var(--erro); }
+  .ok { background: var(--ok-fundo); color: var(--ok); }
+  .chip { display: inline-flex; align-items: center; font-size: 10.5px; font-weight: 700; padding: 3px 8px; border-radius: 30px; background: #eef1ef; color: #657169; white-space: nowrap; }
+  .chip.vencido { background: var(--erro-fundo); color: var(--erro); }
+  .chip.vencendo, .chip.sem { background: var(--alerta-fundo); color: var(--alerta); }
+  .chip.valido { background: var(--ok-fundo); color: var(--ok); }
+  table { width: 100%; border-collapse: collapse; }
+  th { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--suave); font-weight: 700; background: var(--surface-2); text-align: left; }
+  th, td { padding: 10px 14px; border-bottom: 1px solid var(--borda-2); vertical-align: top; }
+  td { font-size: 13px; }
+  tbody tr:hover, table tr:hover td { background: #fbfcfb; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .rolar { overflow-x: auto; border: 1px solid var(--borda-2); border-radius: 10px; }
+  .lista-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 6px; border-bottom: 1px solid var(--borda-2); cursor: pointer; border-radius: 6px; }
+  .lista-item:hover { background: #fafcfa; }
+  .lista-item:last-child { border-bottom: 0; }
+  .lista-item small { color: var(--suave); display: block; font-size: 12px; }
+  .vazio { color: var(--suave); text-align: center; padding: 28px; }
+  /* abas (sub-cadastros) */
+  .sub { display: flex; gap: 4px; overflow-x: auto; overflow-y: hidden; margin-bottom: 14px; border-bottom: 1px solid var(--borda); }
+  .sub button { border: 0; background: transparent; padding: 9px 13px; color: var(--suave); border-bottom: 2px solid transparent; white-space: nowrap; font-size: 13px; font-weight: 650; margin-bottom: -1px; }
+  .sub button.ativo { color: var(--brand); border-color: var(--brand); }
+  .doc { border: 1px solid var(--borda); border-radius: 10px; margin-bottom: 10px; background: #fff; }
+  .doc .cab { padding: 12px; display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; border-bottom: 1px solid var(--borda-2); }
+  .doc .cab small { color: var(--suave); display: block; }
+  .doc .lin { padding: 7px 12px; font-size: 13px; display: flex; justify-content: space-between; gap: 8px; }
+  .doc.estornado { opacity: .6; }
+  /* números em destaque (resumos) */
+  .resumo { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 16px; }
+  .resumo .cartao { margin: 0; cursor: pointer; padding: 16px 18px; color: var(--suave); font-size: 12px; font-weight: 600; }
+  .resumo b { font-size: 26px; display: block; color: var(--texto); letter-spacing: -.03em; line-height: 1.2; margin-bottom: 2px; }
+  .stat-top { display: flex; justify-content: space-between; align-items: center; }
+  .stat-icon { width: 32px; height: 32px; border-radius: 9px; background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; font-size: 15px; }
+  .resumo .stat b { margin-top: 10px; }
+  .resumo .stat small { color: var(--suave); font-weight: 500; font-size: 11.5px; }
+  /* início */
+  .duas-col { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, .9fr); gap: 16px; align-items: start; }
+  .modulos { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
+  .modulo { padding: 18px; cursor: pointer; text-align: left; color: inherit; border: 1px solid var(--borda); background: #fff; border-radius: 12px; transition: .15s; display: flex; flex-direction: column; }
+  .modulo:hover { border-color: #9eb8a6; transform: translateY(-1px); box-shadow: var(--sombra); }
+  .modulo .icone { width: 40px; height: 40px; border-radius: 10px; background: var(--brand-soft); display: grid; place-items: center; font-size: 19px; margin-bottom: 14px; position: relative; }
+  .modulo b { display: block; font-size: 14.5px; margin-bottom: 3px; }
+  .modulo small { color: var(--suave); flex: 1; }
+  .modulo .pe { margin-top: 14px; color: var(--brand); font-size: 12px; font-weight: 700; }
+  .modulo .contador { position: absolute; top: -6px; right: -10px; background: var(--alerta); color: #fff; border-radius: 99px; padding: 1px 7px; font-size: 11px; font-weight: 700; }
+  .rapidos { display: grid; gap: 8px; }
+  .rapido { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 11px 13px; border: 1px solid var(--borda); border-radius: 9px; background: #fff; color: var(--texto); text-align: left; font-weight: 600; font-size: 13px; }
+  .rapido:hover { border-color: #a6b9ab; background: var(--surface-2); }
+  .rapido span:last-child { color: var(--brand); }
+  /* diálogo */
+  dialog { border: 0; border-radius: 14px; padding: 0; width: min(600px, calc(100vw - 24px)); max-height: calc(100vh - 40px); box-shadow: 0 25px 80px rgba(0,0,0,.2); }
+  dialog::backdrop { background: rgba(16,29,21,.48); backdrop-filter: blur(2px); }
+  dialog .corpo { padding: 22px 24px; }
+  dialog .corpo > h2:first-child { font-size: 17px; margin: 0 0 14px; padding-bottom: 12px; border-bottom: 1px solid var(--borda); }
+  #toast { position: fixed; right: 24px; bottom: 24px; background: #203d2e; color: #fff; padding: 12px 16px; border-radius: 9px; box-shadow: var(--sombra); font-size: 13px; display: none; z-index: 60; max-width: calc(100vw - 32px); }
+  #carregando { position: fixed; inset: 0; background: rgba(244,246,245,.55); display: none; align-items: center; justify-content: center; z-index: 70; font-weight: 700; color: var(--brand); }
+  .escondido { display: none !important; }
+  .grupo-local { font-size: 11px; color: var(--suave); font-weight: 700; margin: 18px 0 6px; text-transform: uppercase; letter-spacing: .08em; }
+  .pend { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+  .pend .oque-curto { font-size: 12px; color: var(--suave); white-space: pre-line; margin-top: 2px; }
+  .link-faz { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--borda-2); flex-wrap: wrap; }
+
+  /* Barra do módulo: no computador some (o menu lateral faz o papel); no celular fica embaixo, com botões grandes */
+  nav.nav-modulo { display: none !important; }
+
+  /* ----- Telas médias ----- */
+  @media (max-width: 1100px) { .duas-col { grid-template-columns: 1fr; } main { padding: 22px; } }
+
+  /* ----- Celular ----- */
+  @media (max-width: 760px) {
+    .sidebar { transform: translateX(-100%); transition: transform .2s; width: min(84vw, 300px) !important; box-shadow: 0 0 40px rgba(0,0,0,.25); }
+    body.menu-aberto .sidebar { transform: none; }
+    body.menu-aberto::after { content: ''; position: fixed; inset: 0; background: rgba(16,29,21,.45); z-index: 35; }
+    body.menu-mini .brand > div:last-child, body.menu-mini .menu-sec, body.menu-mini .menu .rot, body.menu-mini .menu .seta,
+    body.menu-mini .side-user, body.menu-mini .menu .contador { display: revert !important; }
+    body.menu-mini .menu .grupo.aberto > .grupo-itens { display: block !important; }
+    body.menu-mini .menu button { justify-content: flex-start; padding: 9px 11px; }
+    .recolher { display: none; }
+    .workspace, body.menu-mini .workspace { margin-left: 0; }
+    .topbar { height: 56px; padding: 0 12px; }
+    #menuCel { display: grid; place-items: center; }
+    .top-pill { display: none; }
+    main { padding: 16px 12px 28px; }
+    body.com-nav main { padding-bottom: 92px; }
+    .page-head { display: block; margin-bottom: 14px; }
+    .page-head h1 { font-size: 21px; }
+    .page-head .subtitle { display: none; }
+    .cartao { padding: 14px; border-radius: 12px; }
+    .linha3 { grid-template-columns: 1fr 1fr; }
+    .duas-col { grid-template-columns: 1fr; }
+    .resumo { grid-template-columns: 1fr 1fr; gap: 10px; }
+    .resumo b { font-size: 22px; }
+    .modulos { grid-template-columns: 1fr 1fr; gap: 10px; }
+    .modulo { padding: 14px; }
+    .modulo .pe { display: none; }
+    button.btn, a.btn { min-height: 44px; }
+    .btn.pequeno { min-height: 34px; }
+    input, select, textarea { min-height: 44px; font-size: 16px; }
+    nav.nav-modulo:not(.escondido) { display: flex !important; position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid var(--borda); box-shadow: 0 -4px 18px rgba(20,40,28,.08); z-index: 30; padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); }
+    nav.nav-modulo button { flex: 1; border: 0; background: none; padding: 7px 2px; font-size: 10.5px; color: #718077; border-radius: 10px; min-width: 0; }
+    nav.nav-modulo button b { display: block; font-size: 19px; line-height: 1.2; }
+    nav.nav-modulo button.ativo { background: var(--brand-soft); color: var(--brand); font-weight: 700; }
+    #toast { left: 12px; right: 12px; bottom: 84px; text-align: center; }
+    dialog { width: calc(100vw - 16px); max-height: calc(100vh - 24px); }
+    dialog .corpo { padding: 18px 16px; }
+  }
+  @media (max-width: 380px) { .modulos, .resumo { grid-template-columns: 1fr 1fr; } .linha { grid-template-columns: 1fr; } }
+  @media (min-width: 761px) { #voltar { display: none !important; } }
+</style>
+<!-- Quadro de assinatura com o dedo (usado na tela do sistema e no link da fazenda) -->
+<style>
+  .pad-caixa { position: relative; border: 2px dashed var(--borda, #ccc); border-radius: 10px; background: #fff; touch-action: none; }
+  .pad-caixa canvas { display: block; width: 100%; height: 280px; border-radius: 10px; cursor: crosshair; }
+  .pad-caixa .pad-linha { position: absolute; left: 16px; right: 16px; bottom: 44px; border-bottom: 1px solid #c9d1cc; pointer-events: none; }
+  .pad-caixa .pad-dica { position: absolute; left: 0; right: 0; bottom: 18px; text-align: center; font-size: 12px; color: #8a958f; pointer-events: none; }
+  .termo { font-size: 12px; color: var(--suave, #555); background: #f6f7f6; border-radius: 8px; padding: 10px; max-height: 140px; overflow: auto; margin: 8px 0; }
+  .oque { white-space: pre-wrap; font-size: 14px; background: #fbfcfb; border: 1px solid var(--borda, #ddd); border-radius: 8px; padding: 10px; }
+  /* Padrão das pendências: lista (Nome · Tipo de documento · Data) e detalhe (itens ou documento + assinatura) */
+  .ass-linha { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; flex: 1; min-width: 0; }
+  .ass-linha .ass-nome { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+  .ass-linha .ass-tipo { font-size: 14px; color: var(--verde, #1f6f43); }
+  .ass-linha .ass-data { font-size: 13px; color: var(--suave, #5f6b64); white-space: nowrap; }
+  @media (max-width: 480px) { .ass-linha { grid-template-columns: minmax(0, 1fr) auto; } .ass-linha .ass-tipo { grid-column: 1; grid-row: 2; } .ass-linha .ass-data { grid-column: 2; grid-row: 1 / 3; } }
+  .ass-sub { font-size: 14px; color: var(--suave, #5f6b64); margin: -6px 0 10px; }
+  .ass-itens { width: 100%; border-collapse: collapse; font-size: 14px; margin: 4px 0 8px; }
+  .ass-itens th { text-align: left; font-size: 12px; font-weight: 600; color: var(--suave, #5f6b64); border-bottom: 1px solid var(--borda, #ddd); padding: 6px 4px; }
+  .ass-itens td { border-bottom: 1px solid #eef1ef; padding: 7px 4px; vertical-align: top; }
+  .ass-itens .num { text-align: right; white-space: nowrap; }
+  .ass-cpf { background: #f6f7f6; border-radius: 10px; padding: 12px; margin: 10px 0; }
+  .ass-cpf label { margin-top: 0; }
+  .ass-cpf-linha { display: flex; gap: 8px; }
+  .ass-cpf-linha input { width: 7.5em; font-size: 22px; letter-spacing: 6px; text-align: center; }
+  .ass-aceite { font-size: 13px; color: var(--verde, #1f6f43); background: var(--verde-claro, #e7f3ec); border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
+  .ass-doc { white-space: pre-wrap; font-size: 14px; background: #fbfcfb; border: 1px solid var(--borda, #ddd); border-radius: 8px; padding: 12px; max-height: 50vh; overflow: auto; }
+</style>
+<script>
+const escA = s => String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/** Linha padrão da lista de pendências: Nome · Tipo de documento · Data. */
+function assinaturaLinhaHtml(p) {
+  const data = (p.criadaEm || '').slice(0, 5);
+  const dias = p.situacao && p.situacao !== 'Pendente' ? '' : (p.dias ? ' · ' + p.dias + ' dia(s)' : ' · hoje');
+  return '<div class="ass-linha"><div class="ass-nome">' + escA(p.funcionario) + '</div><div class="ass-tipo">' + escA(p.tipo || 'Documento') + '</div>' +
+    '<div class="ass-data">' + escA(data) + dias + '</div></div>';
+}
+
+/** Detalhe padrão ao abrir: entrega → tabela de itens; documento → texto do documento. Depois vem o termo. */
+function assinaturaDetalheHtml(p) {
+  let h = '<h2>' + escA(p.funcionario) + '</h2><div class="ass-sub">' + escA(p.tipo || 'Documento') + (p.funcao ? ' · ' + escA(p.funcao) : '') + '</div>';
+  if (p.itens && p.itens.length) {
+    if (p.resumo) h += '<div class="ass-sub" style="margin-top:0">' + escA(p.resumo) + '</div>';
+    const temUn = p.itens.some(i => i.un), temCa = p.itens.some(i => i.ca);
+    h += '<table class="ass-itens"><thead><tr><th class="num">Qtd</th>' + (temUn ? '<th>Un</th>' : '') + '<th>Item</th>' + (temCa ? '<th>CA</th>' : '') + '</tr></thead><tbody>' +
+      p.itens.map(i => '<tr><td class="num">' + escA(i.qtd) + '</td>' + (temUn ? '<td>' + escA(i.un) + '</td>' : '') + '<td>' + escA(i.item) + '</td>' + (temCa ? '<td>' + escA(i.ca) + '</td>' : '') + '</tr>').join('') + '</tbody></table>';
+  } else if (p.documento) h += '<div class="ass-doc">' + escA(p.documento) + '</div>';
+  else if (p.oQue) h += '<div class="oque">' + escA(p.oQue) + '</div>';
+  if (p.termo) h += '<div class="termo">' + escA(p.termo) + '</div>';
+  return h;
+}
+
+/* ---------- Evidências: CPF antes do quadro e aparelho (sem perguntar nada ao usuário). GPS: não usado por enquanto. ---------- */
+
+/** Código fixo deste aparelho (criado na primeira vez e guardado no navegador) + modelo/navegador. */
+function evidenciasAparelho() {
+  let id = '';
+  try { id = localStorage.getItem('rh-acmb-aparelho') || ''; } catch (e) { }
+  if (!id) {
+    id = Array.from(crypto.getRandomValues(new Uint8Array(8))).map(b => b.toString(16).padStart(2, '0')).join('');
+    try { localStorage.setItem('rh-acmb-aparelho', id); } catch (e) { }
+  }
+  return { aparelho: id, modelo: navigator.userAgent };
+}
+
+/**
+ * Etapa de assinatura: pede os 4 últimos dígitos do CPF; se o servidor confirmar (conferir(cpf4)),
+ * mostra o aceite e libera o quadro. Devolve { liberado(), pad(), evidencias() }.
+ */
+function criarEtapaAssinatura(caixa, p, conferir, aoLiberar) {
+  caixa.innerHTML = '<div class="ass-cpf"><label>Para liberar a assinatura, <b>' + escA(p.funcionario) + '</b> digita os <b>4 últimos dígitos do CPF</b>:</label>' +
+    '<div class="ass-cpf-linha"><input class="cpf4" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000"><button class="btn" type="button">Continuar</button></div></div>' +
+    '<div class="ass-quadro escondido"><div class="ass-aceite">✔ CPF conferido. ' + escA(p.aceite || '') + '</div><div class="ass-pad"></div></div>';
+  const inp = caixa.querySelector('.cpf4');
+  let pad = null, cpf4 = '';
+  async function continuar() {
+    const v = inp.value.replace(/\D/g, '');
+    if (v.length !== 4) { alert('Digite os 4 últimos dígitos do CPF.'); return; }
+    await conferir(v); // em caso de erro, a tela já avisa
+    cpf4 = v;
+    caixa.querySelector('.ass-cpf').classList.add('escondido');
+    caixa.querySelector('.ass-quadro').classList.remove('escondido');
+    pad = criarPadAssinatura(caixa.querySelector('.ass-pad'));
+    if (aoLiberar) aoLiberar();
+  }
+  caixa.querySelector('.ass-cpf .btn').onclick = () => continuar().catch(() => { });
+  inp.onkeydown = ev => { if (ev.key === 'Enter') continuar().catch(() => { }); };
+  setTimeout(() => inp.focus(), 50);
+  return {
+    liberado: () => !!pad,
+    pad: () => pad,
+    async evidencias() { return Object.assign({ cpf4: cpf4 }, evidenciasAparelho()); }
+  };
+}
+
+/** Cria o quadro de assinatura dentro de "caixa". Devolve { limpar(), vazio(), imagem() }. */
+function criarPadAssinatura(caixa) {
+  caixa.classList.add('pad-caixa');
+  caixa.innerHTML = '<canvas></canvas><div class="pad-linha"></div><div class="pad-dica">Assine aqui com o dedo</div>';
+  const cv = caixa.querySelector('canvas');
+  const ctx = cv.getContext('2d');
+  let tracos = 0, desenhando = false, ultimo = null;
+  function ajustar() {
+    const r = cv.getBoundingClientRect();
+    const escala = Math.min(window.devicePixelRatio || 1, 3);
+    cv.width = Math.max(1, Math.round(r.width * escala)); cv.height = Math.max(1, Math.round(r.height * escala));
+    ctx.setTransform(escala, 0, 0, escala, 0, 0);
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, r.width, r.height);
+    ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#0b2a6b';
+    tracos = 0;
+  }
+  const ponto = ev => { const r = cv.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; };
+  // Traço suave: usa todos os pontos que o celular registra (getCoalescedEvents) e liga por curvas (ponto médio).
+  let meio = null;
+  function seguir(p) {
+    const m = { x: (ultimo.x + p.x) / 2, y: (ultimo.y + p.y) / 2 };
+    ctx.beginPath(); ctx.moveTo(meio.x, meio.y); ctx.quadraticCurveTo(ultimo.x, ultimo.y, m.x, m.y); ctx.stroke();
+    meio = m; ultimo = p; tracos++;
+  }
+  cv.addEventListener('pointerdown', ev => {
+    ev.preventDefault(); cv.setPointerCapture(ev.pointerId); desenhando = true;
+    ultimo = meio = ponto(ev);
+    ctx.beginPath(); ctx.arc(ultimo.x, ultimo.y, ctx.lineWidth / 2, 0, Math.PI * 2); ctx.fillStyle = '#0b2a6b'; ctx.fill(); tracos++;
+  });
+  cv.addEventListener('pointermove', ev => {
+    if (!desenhando) return;
+    ev.preventDefault();
+    const evs = ev.getCoalescedEvents ? ev.getCoalescedEvents() : [];
+    (evs.length ? evs : [ev]).forEach(e => seguir(ponto(e)));
+  });
+  const parar = () => {
+    if (desenhando && ultimo && meio) { ctx.beginPath(); ctx.moveTo(meio.x, meio.y); ctx.lineTo(ultimo.x, ultimo.y); ctx.stroke(); }
+    desenhando = false;
+  };
+  // Com o dedo "capturado", o traço continua mesmo se passar da borda; só para ao soltar.
+  cv.addEventListener('pointerup', parar); cv.addEventListener('pointercancel', parar);
+  requestAnimationFrame(ajustar);
+  return {
+    limpar: ajustar,
+    vazio: () => tracos < 3,
+    imagem: () => cv.toDataURL('image/png')
+  };
+}
+</script>
+
+</head>
+<body class="deslogado">
+<aside class="sidebar" id="sidebar">
+  <div class="brand"><div class="brand-mark">A</div><div><strong>ACMB</strong><small>GESTÃO DE PESSOAS</small></div></div>
+  <nav class="menu" id="menuLateral"></nav>
+  <div class="side-bottom">
+    <button class="avatar" id="avatar" title="Minha conta"></button>
+    <div class="side-user"><b id="sideNome"></b><small id="sidePerfil"></small></div>
+    <button class="recolher" id="recolher" title="Recolher / abrir o menu">«</button>
+  </div>
+</aside>
+<div class="workspace">
+<header class="topbar">
+  <button class="icon-btn" id="menuCel" title="Menu">☰</button>
+  <button class="icon-btn escondido" id="voltar" title="Voltar">‹</button>
+  <div class="crumb" id="crumb"></div>
+  <span class="top-pill" id="usuario"></span>
+  <button class="icon-btn escondido" id="menuConta" title="Minha conta">⋯</button>
+</header>
+
+<main>
+  <div class="page-head" id="pageHead"><div><div class="eyebrow" id="phEyebrow"></div><h1 id="titulo">Gestão RH - Acmb</h1><p class="subtitle" id="phSub"></p></div></div>
+  <!-- LOGIN -->
+  <section class="tela" id="tela-login">
+    <div class="login-marca"><div class="brand-mark">A</div><b>Gestão RH · ACMB</b><div class="subtitle">Gestão de pessoas</div></div>
+    <div class="cartao" style="max-width:420px;margin:0 auto">
+      <h2>Entrar</h2>
+      <form id="formLogin">
+        <label for="lUsuario">Usuário</label><input id="lUsuario" autocomplete="username" autocapitalize="none" spellcheck="false">
+        <label for="lSenha">Senha</label><input id="lSenha" type="password" autocomplete="current-password">
+        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="lManter" style="width:auto"> manter conectado neste aparelho (30 dias)</label>
+        <div class="acoes"><button class="btn" style="flex:1" type="submit">Entrar</button></div>
+      </form>
+      <div class="aviso neutro">Esqueceu a senha? Peça ao administrador para redefinir.</div>
+    </div>
+  </section>
+
+  <!-- TROCAR SENHA (obrigatório no primeiro acesso) -->
+  <section class="tela escondido" id="tela-senha">
+    <div class="cartao" style="max-width:400px;margin:20px auto">
+      <h2>Trocar senha</h2>
+      <div class="aviso" id="sAviso">No primeiro acesso, crie a sua senha.</div>
+      <form id="formSenha">
+        <label for="sAtual">Senha atual (ou a provisória)</label><input id="sAtual" type="password" autocomplete="current-password">
+        <label for="sNova">Senha nova</label><input id="sNova" type="password" autocomplete="new-password">
+        <label for="sNova2">Repita a senha nova</label><input id="sNova2" type="password" autocomplete="new-password">
+        <div class="aviso neutro">Pelo menos 8 caracteres, com letras e números.</div>
+        <div class="acoes"><button class="btn" style="flex:1" type="submit">Salvar senha</button></div>
+      </form>
+    </div>
+  </section>
+
+  <!-- USUÁRIOS (só master) -->
+  <section class="tela escondido" id="tela-usuarios">
+    <div class="cartao">
+      <div class="linha" style="align-items:end">
+        <div><h2 style="margin:0">Usuários</h2></div>
+        <div style="text-align:right"><button class="btn" id="uNovo">+ Novo</button></div>
+      </div>
+      <div id="uLista" style="margin-top:8px"></div>
+    </div>
+  </section>
+
+  <!-- MODELOS DE DOCUMENTOS (só master) -->
+  <section class="tela escondido" id="tela-modelos">
+    <div class="cartao">
+      <h2>Modelos de documentos</h2>
+      <p style="color:var(--suave);font-size:14px;margin:0 0 8px">Suba uma nova versão do texto e marque como padrão. Os próximos lançamentos usam a versão padrão; os documentos já assinados guardam a versão que usaram.</p>
+      <div id="mLista"></div>
+    </div>
+  </section>
+
+  <!-- INÍCIO: escolha do módulo -->
+  <section class="tela escondido" id="tela-home">
+    <div class="resumo" id="homeStats"></div>
+    <div class="duas-col">
+      <div class="cartao"><h2>Módulos do sistema</h2><div class="modulos" id="listaModulos"></div></div>
+      <div class="cartao"><h2>Acesso rápido</h2><div class="rapidos" id="homeRapidos"></div></div>
+    </div>
+  </section>
+
+  <!-- CADASTROS GERAIS (usados por todos os módulos) -->
+  <section class="tela escondido" id="tela-gerais">
+    <div class="sub" id="gSub">
+      <button data-cad="funcionarios" class="ativo">Funcionários</button>
+      <button data-cad="locais">Locais de trabalho</button>
+      <button data-cad="empregadores">Empregadores</button>
+      <button data-cad="ambientes">Ambientes</button>
+    </div>
+    <div class="cartao">
+      <div class="linha" style="align-items:end">
+        <div><label>Buscar</label><input id="gBusca"></div>
+        <div style="text-align:right"><button class="btn" id="gNovo">+ Novo</button></div>
+      </div>
+      <div id="gLista" style="margin-top:8px"></div>
+    </div>
+  </section>
+
+  <!-- ASSINATURAS (todas as pendências, de todos os módulos) -->
+  <section class="tela escondido" id="tela-assinaturas">
+    <div class="cartao">
+      <div class="linha">
+        <div><label>Local</label><select id="aLocal"></select></div>
+        <div><label>Situação</label><select id="aSituacao"><option>Pendente</option><option>Assinada</option><option>Cancelada</option><option value="">Todas</option></select></div>
+      </div>
+      <div id="aLista" style="margin-top:6px"></div>
+    </div>
+    <div class="cartao escondido" id="aLinks">
+      <h2>Links de assinatura</h2>
+      <div class="aviso neutro">Cada local tem um link fixo. No escritório, o RH abre o link no celular só para o funcionário assinar. Na fazenda, o almoxarife abre no celular dele. Cada link mostra só as pendências daquele local.</div>
+      <div id="aListaLinks"></div>
+    </div>
+  </section>
+
+  <!-- Módulo EPI: telas (o comportamento fica em Epi_Script.html) -->
+<nav class="nav-modulo escondido" data-modulo="epi">
+  <button data-tela="inicio"><b>⌂</b>Início</button>
+  <button data-tela="entrada"><b>＋</b>Entrada</button>
+  <button data-tela="transferir"><b>⇄</b>Transferir</button>
+  <button data-tela="entregar"><b>✋</b>Entregar</button>
+  <button data-tela="historico"><b>☰</b>Histórico</button>
+  <button data-tela="fichas"><b>▤</b>Fichas</button>
+  <button data-tela="cadastros"><b>✎</b>Cadastros</button>
+</nav>
+
+<section class="tela escondido" id="tela-epi-inicio">
+  <div class="resumo" id="epiResumo"></div>
+  <div class="cartao">
+    <h2>Saldos</h2>
+    <div class="linha">
+      <div><label>Local</label><select id="saldoLocal"></select></div>
+      <div><label>Buscar EPI</label><input id="saldoBusca" placeholder="ex.: luva"></div>
+    </div>
+    <div class="rolar" style="margin-top:12px"><table id="tabSaldos"></table></div>
+  </div>
+</section>
+
+<section class="tela escondido" id="tela-epi-entrada">
+  <div class="cartao">
+    <h2>Entrada no escritório</h2>
+    <label>Tem o XML da nota? (opcional)</label>
+    <input type="file" id="xmlNota" accept=".xml,text/xml">
+    <div id="avisoNota"></div>
+    <div class="linha">
+      <div><label>Data do recebimento</label><input type="date" id="entData"></div>
+      <div><label>Nº da nota</label><input id="entNota"></div>
+    </div>
+    <label>Fornecedor</label><input id="entFornecedor">
+    <input type="hidden" id="entCnpj"><input type="hidden" id="entChave">
+    <h3>Itens</h3>
+    <div id="entItens"></div>
+    <div class="acoes"><button class="btn sec pequeno" id="entMais">+ item</button></div>
+    <label>Observação</label><textarea id="entObs" rows="2"></textarea>
+    <div class="acoes"><button class="btn" id="entSalvar">Lançar entrada</button></div>
+  </div>
+</section>
+
+<section class="tela escondido" id="tela-epi-transferir">
+  <div class="cartao">
+    <h2>Transferir do escritório para a fazenda</h2>
+    <div class="linha">
+      <div><label>Data</label><input type="date" id="trData"></div>
+      <div><label>Fazenda de destino</label><select id="trDestino"></select></div>
+    </div>
+    <h3>Itens</h3>
+    <div id="trItens"></div>
+    <div class="acoes"><button class="btn sec pequeno" id="trMais">+ item</button></div>
+    <label>Observação</label><textarea id="trObs" rows="2"></textarea>
+    <div class="acoes"><button class="btn" id="trSalvar">Lançar transferência</button></div>
+  </div>
+</section>
+
+<section class="tela escondido" id="tela-epi-entregar">
+  <div class="sub" id="enSub">
+    <button data-modo="entrega" class="ativo">Entrega</button>
+    <button data-modo="devolucao">Devolução</button>
+  </div>
+  <div class="cartao">
+    <h2 id="enTitulo">Entrega ao funcionário</h2>
+    <div class="linha">
+      <div><label>Data</label><input type="date" id="enData"></div>
+      <div><label>Local (de onde sai o EPI)</label><select id="enLocal"></select></div>
+    </div>
+    <label>Funcionário</label><select id="enFunc"></select>
+    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="enTodos" style="width:auto"> mostrar só os funcionários cadastrados neste local</label>
+    <div id="enCaixaMotivo"><label>Motivo</label><select id="enMotivo">
+      <option>Primeira entrega</option><option>Troca por desgaste</option><option>Troca por prazo</option><option>Perda ou extravio</option><option>Dano</option><option>Outro</option></select></div>
+    <div id="enCaixaDestino" class="escondido"><label>O que acontece com o EPI devolvido?</label><select id="enDestino">
+      <option value="estoque">Volta ao estoque deste local</option><option value="descarte">Descarte (não volta ao estoque)</option></select></div>
+    <h3>Itens</h3>
+    <div id="enItens"></div>
+    <div class="acoes"><button class="btn sec pequeno" id="enMais">+ item</button></div>
+    <label>Observação</label><textarea id="enObs" rows="2"></textarea>
+    <div class="aviso neutro" id="enDica"></div>
+    <div class="acoes"><button class="btn" id="enSalvar">Lançar entrega</button></div>
+  </div>
+</section>
+
+<section class="tela escondido" id="tela-epi-fichas">
+  <div class="cartao">
+    <h2>Fichas de EPI</h2>
+    <p style="color:var(--suave);font-size:14px;margin:0 0 8px">A ficha é atualizada sozinha alguns minutos depois de cada assinatura e fica na pasta do funcionário no Drive. Aqui você gera na hora.</p>
+    <div class="linha">
+      <div><label>Local</label><select id="fiLocal"></select></div>
+      <div><label>Buscar funcionário</label><input id="fiBusca" placeholder="nome"></div>
+    </div>
+    <div id="fiLista" style="margin-top:10px"></div>
+  </div>
+</section>
+
+<section class="tela escondido" id="tela-epi-historico">
+  <div class="cartao">
+    <h2>Histórico</h2>
+    <div class="linha3">
+      <div><label>Local</label><select id="hLocal"></select></div>
+      <div><label>Tipo</label><select id="hTipo">
+        <option value="">Todos</option><option>Entrada</option><option>Transferência (saída)</option><option>Transferência (entrada)</option>
+        <option>Entrega</option><option>Devolução</option><option>Estorno</option></select></div>
+      <div><label>EPI</label><select id="hEpi"></select></div>
+      <div><label>De</label><input type="date" id="hDe"></div>
+      <div><label>Até</label><input type="date" id="hAte"></div>
+    </div>
+    <div class="acoes"><button class="btn sec" id="hBuscar">Buscar</button></div>
+  </div>
+  <div id="hLista"></div>
+</section>
+
+<section class="tela escondido" id="tela-epi-cadastros">
+  <div class="sub" id="epiSubCad">
+    <button data-cad="epis" class="ativo">EPIs</button>
+    <button data-cad="cas">CAs</button>
+  </div>
+  <div class="cartao">
+    <div class="linha" style="align-items:end">
+      <div><label>Buscar</label><input id="epiCadBusca"></div>
+      <div style="text-align:right"><button class="btn" id="epiCadNovo">+ Novo</button></div>
+    </div>
+    <div id="epiCadLista" style="margin-top:8px"></div>
+  </div>
+  <div class="aviso neutro">Funcionários e locais ficam em <b>Cadastros gerais</b>, na tela inicial, porque servem para todos os módulos.</div>
+</section>
+
+  <!-- Módulo Dormitórios: telas (o comportamento fica em Dorm_Script.html) -->
+<style>
+  .dorm-mor { border: 1px solid var(--borda); border-radius: 10px; padding: 12px; margin-top: 10px; background: #fff; }
+  .dorm-mor .cab { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+  .dorm-mor .cab small { color: var(--suave); }
+  .dorm-quarto { margin-top: 8px; }
+  .dorm-quarto > small { color: var(--suave); display: block; margin-bottom: 4px; }
+  .dorm-vagas { display: flex; flex-wrap: wrap; gap: 6px; }
+  .dorm-vaga { border: 1px solid var(--borda); border-radius: 8px; padding: 6px 10px; font-size: 13px; cursor: pointer; background: #fbfcfb; text-align: left; font: inherit; font-size: 13px; }
+  .dorm-vaga.livre { border-style: dashed; color: var(--verde); background: var(--verde-claro); }
+  .dorm-vaga small { display: block; color: var(--suave); font-size: 11px; }
+  .dorm-morador { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px dashed var(--borda); cursor: pointer; }
+  .dorm-aviso { margin-bottom: 10px; }
+</style>
+
+<nav class="nav-modulo escondido" data-modulo="dorm">
+  <button data-tela="painel"><b>⌂</b>Painel</button>
+  <button data-tela="entrada"><b>＋</b>Entrada</button>
+  <button data-tela="itens"><b>✋</b>Itens</button>
+  <button data-tela="historico"><b>☰</b>Histórico</button>
+  <button data-tela="cadastros"><b>✎</b>Cadastros</button>
+</nav>
+
+<section class="tela escondido" id="tela-dorm-painel">
+  <div id="dormAvisoModelo"></div>
+  <div class="resumo" id="dormResumo"></div>
+  <div class="cartao">
+    <div class="linha">
+      <div><label>Fazenda</label><select id="dpLocal"></select></div>
+      <div><label>Buscar morador</label><input id="dpBusca" placeholder="nome"></div>
+    </div>
+    <div id="dpLista"></div>
+  </div>
+</section>
+
+<section class="tela escondido" id="tela-dorm-entrada">
+  <div class="cartao">
+    <h2>Entrada de morador</h2>
+    <div class="linha">
+      <div><label>Data de entrada</label><input type="date" id="deData"></div>
+      <div><label>Fazenda</label><select id="deLocal"></select></div>
+    </div>
+    <div class="linha">
+      <div><label>Casa ou alojamento</label><select id="deMoradia"></select></div>
+      <div id="deQuartoCaixa"><label>Quarto e vaga</label><select id="deVaga"></select></div>
+    </div>
+    <label>Morador(es)</label>
+    <div id="deMoradores"></div>
+    <div class="acoes" id="deMaisMoradorCaixa"><button class="btn sec pequeno" id="deMaisMorador" type="button">+ outro morador (casal)</button></div>
+    <div id="deItensCaixa">
+      <label>Itens entregues (o morador assina o recebimento)</label>
+      <div id="deItens"></div>
+      <div class="acoes"><button class="btn sec pequeno" id="deMaisItem" type="button">+ item</button></div>
+    </div>
+    <label>Observação</label><input id="deObs">
+    <div id="deAvisoTermo"></div>
+    <div class="acoes"><button class="btn" id="deSalvar">Lançar entrada</button></div>
+  </div>
+</section>
+
+<section class="tela escondido" id="tela-dorm-itens">
+  <div class="sub" id="diModo">
+    <button class="ativo" data-modo="entrega">Entrega</button>
+    <button data-modo="devolucao">Devolução</button>
+  </div>
+  <div class="cartao">
+    <h2 id="diTitulo">Entrega de itens ao morador</h2>
+    <div class="linha3">
+      <div><label>Data</label><input type="date" id="diData"></div>
+      <div><label>Fazenda</label><select id="diLocal"></select></div>
+      <div><label>Morador</label><select id="diFunc"></select></div>
+    </div>
+    <div id="diPosse"></div>
+    <label>Itens</label>
+    <div id="diItens"></div>
+    <div class="acoes"><button class="btn sec pequeno" id="diMaisItem" type="button">+ item</button></div>
+    <label>Observação</label><input id="diObs" placeholder="ex.: troca de colchão danificado">
+    <div id="diAviso"></div>
+    <div class="acoes"><button class="btn" id="diSalvar">Lançar entrega</button></div>
+  </div>
+</section>
+
+<section class="tela escondido" id="tela-dorm-historico">
+  <div class="cartao">
+    <h2>Histórico de moradores</h2>
+    <div class="linha">
+      <div><label>Fazenda</label><select id="dhLocal"></select></div>
+      <div><label>Buscar</label><input id="dhBusca" placeholder="nome ou moradia"></div>
+    </div>
+    <div id="dhLista" style="margin-top:10px"></div>
+  </div>
+</section>
+
+<section class="tela escondido" id="tela-dorm-cadastros">
+  <div class="cartao">
+    <h2>Itens do alojamento</h2>
+    <div class="aviso neutro" style="margin-bottom:10px">Casas e alojamentos (com quartos e vagas) ficam em <b>Cadastros gerais → Ambientes</b>.</div>
+    <div class="linha" style="align-items:end">
+      <div><label>Buscar</label><input id="dcBusca"></div>
+      <div><button class="btn" id="dcNovo" style="width:100%">+ Novo</button></div>
+    </div>
+    <div id="dcLista"></div>
+  </div>
+</section>
+
+</main>
+</div>
+
+<dialog id="dlg"><div class="corpo" id="dlgCorpo"></div></dialog>
+<div id="toast"></div>
+<div id="carregando">Aguarde…</div>
+
+<script>
+/* ===== Base comum a todos os módulos ===== */
+
+/* Sessão: o token fica neste aparelho (localStorage se "manter conectado", senão só até fechar a aba). */
+const Sessao = {
+  ler() { try { return localStorage.getItem('rh-acmb-token') || sessionStorage.getItem('rh-acmb-token') || ''; } catch (e) { return Sessao.mem || ''; } },
+  gravar(t, manter) {
+    Sessao.mem = t;
+    try { (manter ? localStorage : sessionStorage).setItem('rh-acmb-token', t); } catch (e) { }
+  },
+  apagar() { Sessao.mem = ''; try { localStorage.removeItem('rh-acmb-token'); sessionStorage.removeItem('rh-acmb-token'); } catch (e) { } }
+};
+
+/* Comunicação com o servidor: toda chamada da tela passa por api(token, função, argumentos). */
+function chamarDireto(fn, ...args) {
+  return new Promise((ok, falha) => {
+    google.script.run.withSuccessHandler(ok).withFailureHandler(e => falha(e && e.message ? e : new Error(String(e))))[fn](...args);
+  });
+}
+function chamar(fn, ...args) { return chamarDireto('api', Sessao.ler(), fn, args); }
+/**
+ * Chama o servidor com aviso de espera e tratamento de erro.
+ * recarregar (ex.: ['base','epi']): o servidor devolve os dados novos junto (uma ida só) e a tela já se atualiza.
+ */
+async function executar(fn, args, msgOk, recarregar) {
+  carregando(true);
+  try {
+    let r;
+    if (recarregar && recarregar.length) {
+      const resp = await chamarDireto('api', Sessao.ler(), fn, args || [], recarregar);
+      App.aplicarDados(resp.dados);
+      r = resp.resultado;
+    } else r = await chamar(fn, ...(args || []));
+    if (msgOk) toast(msgOk);
+    return r;
+  } catch (e) {
+    const m = e.message.replace(/^Error:\s*/, '');
+    if (m === 'SESSAO_EXPIRADA') { fecharDialogo(); Sessao.apagar(); mostrarLogin('Sua sessão terminou. Entre de novo.'); }
+    else if (m === 'TROCAR_SENHA') { fecharDialogo(); mostrarTrocaSenha(true); }
+    else alert(m);
+    throw e;
+  }
+  finally { carregando(false); }
+}
+/** Chamada em segundo plano: sem "Aguarde…" e sem alerta (quem chama decide o que fazer com o erro). */
+async function executarFundo(fn, args, recarregar) {
+  try {
+    if (recarregar && recarregar.length) {
+      const resp = await chamarDireto('api', Sessao.ler(), fn, args || [], recarregar);
+      App.aplicarDados(resp.dados);
+      return resp.resultado;
+    }
+    return await chamar(fn, ...(args || []));
+  } catch (e) {
+    const m = e.message.replace(/^Error:\s*/, '');
+    if (m === 'SESSAO_EXPIRADA') { fecharDialogo(); Sessao.apagar(); mostrarLogin('Sua sessão terminou. Entre de novo.'); }
+    else if (m === 'TROCAR_SENHA') { fecharDialogo(); mostrarTrocaSenha(true); }
+    throw new Error(m);
+  }
+}
+
+/**
+ * Salvar sem esperar: a janela fecha na hora e o envio segue por trás ("Salvando…").
+ * Se o servidor recusar (ex.: CPF repetido), avisa e reabre o formulário com o que foi digitado.
+ */
+function salvarSemEsperar(fn, args, msgOk, recarregar, reabrir) {
+  fecharDialogo();
+  toast('Salvando…');
+  executarFundo(fn, args, recarregar).then(() => toast(msgOk || 'Salvo'))
+    .catch(e => { toast('Não foi salvo'); alert('Não foi possível salvar: ' + e.message); if (reabrir) reabrir(); });
+}
+
+/**
+ * Tela com cache no navegador: mostra na hora o que já foi carregado antes e atualiza por trás.
+ * Na primeira vez (sem cache), espera o servidor normalmente.
+ */
+const CacheTela = {};
+async function carregarTela(chave, fn, args, desenhar) {
+  if (CacheTela[chave] !== undefined) {
+    desenhar(CacheTela[chave]);
+    executarFundo(fn, args).then(r => {
+      const mudou = JSON.stringify(r) !== JSON.stringify(CacheTela[chave]);
+      CacheTela[chave] = r;
+      if (mudou) desenhar(r);
+    }).catch(() => { });
+    return;
+  }
+  const r = await executar(fn, args);
+  CacheTela[chave] = r;
+  desenhar(r);
+}
+
+/* Aviso "Aguarde…": só aparece se a chamada passar de 300 ms (as rápidas não piscam a tela). */
+function carregando(s) {
+  const el = document.getElementById('carregando');
+  carregando.n = Math.max(0, (carregando.n || 0) + (s ? 1 : -1));
+  clearTimeout(carregando.t);
+  if (carregando.n) carregando.t = setTimeout(() => { el.style.display = 'flex'; }, 300);
+  else el.style.display = 'none';
+}
+function toast(t) {
+  const el = document.getElementById('toast');
+  el.textContent = t; el.style.display = 'block';
+  clearTimeout(toast.t); toast.t = setTimeout(() => { el.style.display = 'none'; }, 3500);
+}
+const $ = id => document.getElementById(id);
+const esc = s => String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = n => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+const dataBr = s => s ? s.split('-').reverse().join('/') : '';
+
+/* Diálogo e formulários */
+function abrirDialogo(html) { $('dlgCorpo').innerHTML = html; const d = $('dlg'); if (!d.open) d.showModal(); }
+function fecharDialogo() { $('dlg').close(); }
+const campo = (id, rot, val, extra) => '<label>' + rot + '</label><input id="' + id + '" value="' + esc(val) + '" ' + (extra || '') + '>';
+const botoes = '<div class="acoes"><button class="btn" id="fSalvar">Salvar</button><button class="btn sec" type="button" data-fechar>Cancelar</button></div>';
+$('dlg').addEventListener('click', ev => { if (ev.target.closest('[data-fechar]')) fecharDialogo(); });
+function mostrarLista(titulo, linhas) {
+  abrirDialogo('<h2>' + titulo + '</h2>' + (linhas.length ? linhas.map(l => '<div class="lista-item"><div>' + l + '</div></div>').join('') : '<div class="vazio">Nada aqui. 👍</div>') +
+    '<div class="acoes"><button class="btn sec" data-fechar>Fechar</button></div>');
+}
+
+/* Dados comuns e navegação */
+const App = {
+  base: null,      // { usuario, rh, hoje, modulos, locais, funcionarios }
+  modulos: {},     // cada módulo se registra aqui: { titulo, abrir(), aoMudarBase() }
+  atual: 'home',
+  nomeLocal: id => ((App.base.locais.find(l => l.id === id) || {}).nome || id),
+
+  async recarregarBase() { App.aplicarBase(await executar('carregarBase')); },
+
+  /** Aplica os dados que chegaram do servidor: { base, epi, ... } (cada módulo tem aplicar(dados)). */
+  aplicarDados(d) {
+    if (!d) return;
+    if (d.base) App.aplicarBase(d.base);
+    // Partes pequenas da base (mais rápido que recarregar tudo): contador de pendências e ambientes.
+    if (!d.base && App.base && (d.resumo || d.ambientes)) {
+      if (d.resumo) Object.assign(App.base, d.resumo);
+      if (d.ambientes) App.base.ambientes = d.ambientes;
+      Menu.desenhar(); desenharGerais();
+    }
+    Object.keys(App.modulos).forEach(id => { if (d[id] && App.modulos[id].aplicar) App.modulos[id].aplicar(d[id]); });
+    if (App.base) App.desenharHome(); // números da visão geral usam os dados dos módulos
+  },
+
+  aplicarBase(base) {
+    App.base = base;
+    document.body.classList.remove('deslogado');
+    $('usuario').textContent = App.base.nome;
+    $('sideNome').textContent = App.base.nome;
+    $('sidePerfil').textContent = App.base.master ? 'Administrador (master)' : 'Operador · ' + App.base.usuario;
+    $('avatar').textContent = App.base.nome.split(' ').filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
+    $('menuConta').classList.remove('escondido');
+    Menu.desenhar();
+    App.desenharHome();
+    desenharGerais();
+    Object.values(App.modulos).forEach(m => m.aoMudarBase && m.aoMudarBase());
+  },
+
+  desenharHome() {
+    const B = App.base;
+    const temMod = id => B.modulos.some(m => m.id === id);
+    const ativos = B.funcionarios.filter(f => f.status !== 'Inativo');
+    const stat = (alvo, rot, ico, valor, rodape, alerta) => '<div class="cartao stat" data-alvo="' + alvo + '"><div class="stat-top">' + rot + ' <span class="stat-icon">' + ico + '</span></div>' +
+      '<b>' + valor + '</b><small' + (alerta ? ' style="color:var(--alerta)"' : '') + '>' + rodape + '</small></div>';
+    let h = stat(B.pode.cadastros ? 'gerais:funcionarios' : 'home', 'Funcionários ativos', '♙', ativos.length, 'em ' + new Set(ativos.map(f => f.local)).size + ' local(is) de trabalho');
+    h += stat('assinaturas', 'Assinaturas pendentes', '✍', B.assinaturasPendentes, B.assinaturasPendentes ? 'aguardando assinatura' : 'nada pendente', B.assinaturasPendentes > 0);
+    const r = temMod('epi') && App.modulos.epi && App.modulos.epi.resumo ? App.modulos.epi.resumo() : null;
+    if (r) h += stat('epi-inicio', 'EPIs em estoque', '▣', fmt(r.total), r.baixo ? r.baixo + ' abaixo do mínimo' : r.itens + ' EPI(s) cadastrado(s)', r.baixo > 0);
+    if (temMod('dorm')) {
+      const A = B.ambientes; let vagas = 0;
+      A.quartos.filter(q => q.ativo && A.moradias.some(m => m.id === q.moradia && m.ativo)).forEach(q => { vagas += q.vagas; });
+      const ocup = A.ocupacoes.filter(o => o.tipo === 'Alojamento').length;
+      h += stat('dorm-painel', 'Ocupação dos alojamentos', '▥', vagas ? Math.round(ocup * 100 / vagas) + '%' : '—', ocup + ' de ' + vagas + ' vagas · ' + A.ocupacoes.filter(o => o.tipo === 'Casa').length + ' em casas');
+    }
+    $('homeStats').innerHTML = h;
+    // Módulos
+    const card = (id, ico, nome, desc, extra) => '<button class="modulo" data-modulo="' + id + '"><div class="icone">' + ico + (extra || '') + '</div><b>' + esc(nome) + '</b><small>' + esc(desc) + '</small><span class="pe">Acessar →</span></button>';
+    let m = B.modulos.map(x => card(x.id, x.icone, x.nome, x.descricao)).join('');
+    m += card('assinaturas', '✍️', 'Assinaturas', 'Pendências por local' + (B.pode.links ? ' e links de assinatura' : ''), B.assinaturasPendentes ? '<span class="contador">' + B.assinaturasPendentes + '</span>' : '');
+    if (B.pode.cadastros) m += card('gerais', '👥', 'Cadastros gerais', 'Funcionários, locais, empregadores e ambientes');
+    if (B.master) m += card('modelos', '📄', 'Modelos de documentos', 'Termos e versões padrão');
+    if (B.master) m += card('usuarios', '🔑', 'Usuários', 'Quem acessa e o que pode fazer');
+    $('listaModulos').innerHTML = m;
+    // Acesso rápido
+    const rap = [];
+    if (temMod('epi')) rap.push(['epi-entregar', 'Entregar EPI a um funcionário'], ['epi-entrada', 'Lançar entrada de EPI'], ['epi-transferir', 'Transferir EPI para fazenda']);
+    if (temMod('dorm')) rap.push(['dorm-entrada', 'Entrada de morador'], ['dorm-itens', 'Entregar itens a morador']);
+    if (B.pode.cadastros) rap.push(['novo-funcionario', 'Cadastrar funcionário']);
+    rap.push(['assinaturas', 'Ver assinaturas pendentes']);
+    $('homeRapidos').innerHTML = rap.map(x => '<button class="rapido" data-alvo="' + x[0] + '"><span>' + esc(x[1]) + '</span><span>→</span></button>').join('');
+  },
+
+  /** Mostra uma tela. tela = 'home', 'gerais' ou o id da seção de um módulo (ex.: 'epi-inicio'). */
+  mostrar(tela, titulo) {
+    document.querySelectorAll('main > section.tela').forEach(s => s.classList.toggle('escondido', s.id !== 'tela-' + tela));
+    const modulo = tela.split('-')[0];
+    let temNav = false;
+    document.querySelectorAll('nav.nav-modulo').forEach(n => {
+      const meu = n.dataset.modulo === modulo;
+      n.classList.toggle('escondido', !meu);
+      if (meu) { temNav = true; n.querySelectorAll('button').forEach(b => b.classList.toggle('ativo', n.dataset.modulo + '-' + b.dataset.tela === tela)); }
+    });
+    document.body.classList.toggle('com-nav', temNav);
+    $('voltar').classList.toggle('escondido', tela === 'home' || tela === 'login' || tela === 'senha' && !App.base);
+    const t = TELAS[tela] || ['', titulo || 'Gestão RH - Acmb', ''];
+    $('phEyebrow').textContent = t[0]; $('titulo').textContent = t[1]; $('phSub').textContent = t[2];
+    $('pageHead').classList.toggle('escondido', tela === 'login');
+    $('crumb').innerHTML = 'ACMB' + (t[0] && tela !== 'home' ? '<span class="sep">/</span>' + esc(t[0]) : '') + '<span class="sep">/</span><b>' + esc(t[1]) + '</b>';
+    App.atual = tela;
+    Menu.marcar();
+    document.body.classList.remove('menu-aberto');
+    window.scrollTo(0, 0);
+  }
+};
+
+$('listaModulos').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-modulo]');
+  if (!b) return;
+  if (b.dataset.modulo === 'gerais') App.mostrar('gerais');
+  else if (b.dataset.modulo === 'usuarios') abrirUsuarios();
+  else if (b.dataset.modulo === 'modelos') abrirModelos();
+  else if (b.dataset.modulo === 'assinaturas') abrirAssinaturas();
+  else App.modulos[b.dataset.modulo].abrir();
+});
+$('voltar').onclick = () => App.mostrar('home'); // os dados já chegam junto de cada gravação
+
+/* Título, subtítulo e "seção" de cada tela (cabeçalho da página e caminho no topo). */
+const TELAS = {
+  home: ['Painel administrativo', 'Visão geral', 'Acompanhamento das rotinas de RH e operação.'],
+  gerais: ['Base do sistema', 'Cadastros gerais', 'Informações compartilhadas entre os módulos.'],
+  assinaturas: ['Documentos', 'Assinaturas', 'Pendências por local de trabalho e links fixos de assinatura.'],
+  usuarios: ['Administração', 'Usuários', 'Quem acessa o sistema e o que cada um pode fazer.'],
+  modelos: ['Administração', 'Modelos de documentos', 'Versões dos textos usados nos lançamentos.'],
+  senha: ['Minha conta', 'Trocar senha', ''],
+  login: ['', 'Entrar', ''],
+  'epi-inicio': ['EPIs', 'Estoque de EPI', 'Saldos por local, estoque mínimo e situação dos CAs.'],
+  'epi-entrada': ['EPIs', 'Entrada no escritório', 'Lançamento pela nota fiscal (XML) ou manual.'],
+  'epi-transferir': ['EPIs', 'Transferir para fazenda', 'Envio de EPIs do escritório para as fazendas.'],
+  'epi-entregar': ['EPIs', 'Entregar / devolver', 'Entrega ao funcionário, com assinatura.'],
+  'epi-historico': ['EPIs', 'Histórico', 'Todos os lançamentos, com estorno.'],
+  'epi-fichas': ['EPIs', 'Fichas de EPI', 'Ficha de cada funcionário em PDF, com verificação.'],
+  'epi-cadastros': ['EPIs', 'Cadastros do EPI', 'EPIs (um por tamanho) e CAs.'],
+  'dorm-painel': ['Dormitórios', 'Painel de ocupação', 'Casas e vagas dos alojamentos por fazenda.'],
+  'dorm-entrada': ['Dormitórios', 'Entrada de morador', 'Casa ou vaga de alojamento, com termo para assinatura.'],
+  'dorm-itens': ['Dormitórios', 'Entregar / devolver itens', 'Itens para o morador a qualquer momento, com assinatura.'],
+  'dorm-historico': ['Dormitórios', 'Histórico de moradores', 'Entradas, saídas e cancelamentos.'],
+  'dorm-cadastros': ['Dormitórios', 'Itens do alojamento', 'Colchão, roupa de cama, chave e outros itens entregues.']
+};
+
+/* ===== Menu lateral: organizado por módulos, grupos que abrem e fecham, e recolhível (só ícones) ===== */
+const Menu = {
+  abertos: (() => { try { return JSON.parse(localStorage.getItem('rh-menu-grupos') || '[]'); } catch (e) { return []; } })(),
+  estrutura() {
+    const B = App.base, temMod = id => B.modulos.some(m => m.id === id);
+    const e = [{ sec: 'Principal' }, { alvo: 'home', ico: '⌂', rot: 'Visão geral' }];
+    if (temMod('epi')) e.push({ grupo: 'epi', ico: '▣', rot: 'EPIs', itens: [['epi-inicio', 'Estoque'], ['epi-entrada', 'Entrada'], ['epi-transferir', 'Transferir'],
+      ['epi-entregar', 'Entregar / devolver'], ['epi-historico', 'Histórico'], ['epi-fichas', 'Fichas de EPI'], ['epi-cadastros', 'Cadastros do EPI']] });
+    if (temMod('dorm')) e.push({ grupo: 'dorm', ico: '▥', rot: 'Dormitórios', itens: [['dorm-painel', 'Painel de ocupação'], ['dorm-entrada', 'Entrada de morador'],
+      ['dorm-itens', 'Entregar / devolver itens'], ['dorm-historico', 'Histórico'], ['dorm-cadastros', 'Itens do alojamento']] });
+    e.push({ alvo: 'assinaturas', ico: '✍', rot: 'Assinaturas', contador: B.assinaturasPendentes });
+    if (B.pode.cadastros || B.master) e.push({ sec: 'Gestão' });
+    if (B.pode.cadastros) e.push({ grupo: 'gerais', ico: '▤', rot: 'Cadastros gerais', itens: [['gerais:funcionarios', 'Funcionários'], ['gerais:locais', 'Locais de trabalho'],
+      ['gerais:empregadores', 'Empregadores'], ['gerais:ambientes', 'Ambientes']] });
+    if (B.master) e.push({ alvo: 'modelos', ico: '▧', rot: 'Modelos de documentos' }, { alvo: 'usuarios', ico: '♙', rot: 'Usuários' });
+    return e;
+  },
+  desenhar() {
+    const btn = (alvo, ico, rot, extra) => '<button data-alvo="' + alvo + '" title="' + esc(rot) + '"><span class="ico">' + ico + '</span><span class="rot">' + esc(rot) + '</span>' + (extra || '') + '</button>';
+    $('menuLateral').innerHTML = Menu.estrutura().map(x => {
+      if (x.sec) return '<div class="menu-sec">' + esc(x.sec) + '</div>';
+      if (x.alvo) return btn(x.alvo, x.ico, x.rot, x.contador ? '<span class="contador">' + x.contador + '</span>' : '');
+      return '<div class="grupo' + (Menu.abertos.indexOf(x.grupo) >= 0 ? ' aberto' : '') + '" data-grupo="' + x.grupo + '">' +
+        '<button class="grupo-cab" data-abrir="' + x.grupo + '" data-primeiro="' + x.itens[0][0] + '" title="' + esc(x.rot) + '"><span class="ico">' + x.ico + '</span><span class="rot">' + esc(x.rot) + '</span><span class="seta">›</span></button>' +
+        '<div class="grupo-itens">' + x.itens.map(i => '<button data-alvo="' + i[0] + '"><span class="rot">' + esc(i[1]) + '</span></button>').join('') + '</div></div>';
+    }).join('');
+    Menu.marcar();
+  },
+  /** Destaca o item da tela atual e abre o grupo dele. */
+  marcar() {
+    const alvo = App.atual === 'gerais' ? 'gerais:' + gAtual : App.atual;
+    document.querySelectorAll('#menuLateral [data-alvo]').forEach(b => b.classList.toggle('ativo', b.dataset.alvo === alvo));
+    document.querySelectorAll('#menuLateral .grupo').forEach(g => {
+      const tem = !!g.querySelector('[data-alvo="' + alvo + '"]');
+      g.classList.toggle('tem-ativo', tem);
+      if (tem) g.classList.add('aberto');
+    });
+  },
+  alternarGrupo(id) {
+    const g = document.querySelector('#menuLateral .grupo[data-grupo="' + id + '"]');
+    g.classList.toggle('aberto');
+    Menu.abertos = Array.from(document.querySelectorAll('#menuLateral .grupo.aberto')).map(x => x.dataset.grupo);
+    try { localStorage.setItem('rh-menu-grupos', JSON.stringify(Menu.abertos)); } catch (e) { }
+  }
+};
+
+/** Vai para uma tela pelo "alvo" do menu: 'home', 'assinaturas', 'gerais:locais', 'epi-entrada', 'dorm-painel'... */
+async function irPara(alvo) {
+  document.body.classList.remove('menu-aberto');
+  if (alvo === 'home') return App.mostrar('home');
+  if (alvo === 'assinaturas') return abrirAssinaturas();
+  if (alvo === 'modelos') return abrirModelos();
+  if (alvo === 'usuarios') return abrirUsuarios();
+  if (alvo === 'novo-funcionario') { await irPara('gerais:funcionarios'); return formFunc({}); }
+  if (alvo.indexOf('gerais:') === 0) {
+    App.mostrar('gerais');
+    const b = document.querySelector('#gSub [data-cad="' + alvo.split(':')[1] + '"]');
+    if (b) b.click();
+    return;
+  }
+  const [mod, tela] = alvo.split('-');
+  if (!App.modulos[mod]) return;
+  await App.modulos[mod].abrir();
+  const b = document.querySelector('nav[data-modulo="' + mod + '"] button[data-tela="' + tela + '"]');
+  if (b && App.atual !== alvo) b.click();
+}
+
+$('menuLateral').addEventListener('click', ev => {
+  const g = ev.target.closest('[data-abrir]');
+  if (g) {
+    // Recolhido (só ícones): o ícone do grupo leva direto para a primeira tela dele.
+    if (document.body.classList.contains('menu-mini') && window.innerWidth > 760) irPara(g.dataset.primeiro);
+    else Menu.alternarGrupo(g.dataset.abrir);
+    return;
+  }
+  const b = ev.target.closest('[data-alvo]');
+  if (b) irPara(b.dataset.alvo);
+});
+$('homeStats').addEventListener('click', ev => { const c = ev.target.closest('[data-alvo]'); if (c) irPara(c.dataset.alvo); });
+$('homeRapidos').addEventListener('click', ev => { const c = ev.target.closest('[data-alvo]'); if (c) irPara(c.dataset.alvo); });
+$('recolher').onclick = () => {
+  const mini = document.body.classList.toggle('menu-mini');
+  try { localStorage.setItem('rh-menu-mini', mini ? '1' : ''); } catch (e) { }
+};
+try { if (localStorage.getItem('rh-menu-mini')) document.body.classList.add('menu-mini'); } catch (e) { }
+$('menuCel').onclick = ev => { ev.stopPropagation(); document.body.classList.toggle('menu-aberto'); };
+document.addEventListener('click', ev => {
+  if (document.body.classList.contains('menu-aberto') && !ev.target.closest('#sidebar')) document.body.classList.remove('menu-aberto');
+});
+$('avatar').onclick = () => $('menuConta').click();
+
+/* ===== Assinaturas (comum a todos os módulos) ===== */
+
+/** Abre o quadro de assinatura para uma pendência p = pendência (id, funcionario, tipo, itens/documento, termo). */
+function abrirAssinatura(p, depois) {
+  abrirDialogo(assinaturaDetalheHtml(p) +
+    '<div id="padRH"></div>' +
+    '<div class="acoes escondido" id="acoesPadRH"><button class="btn" id="fAssinar">Confirmar assinatura</button><button class="btn sec" id="fLimpar" type="button">Limpar</button></div>' +
+    '<div class="acoes"><button class="btn sec" data-fechar type="button">Depois</button></div>');
+  const etapa = criarEtapaAssinatura($('padRH'), p, cpf4 => executar('assinaturaConferirCpf', [p.id, cpf4]), () => $('acoesPadRH').classList.remove('escondido'));
+  $('fLimpar').onclick = () => etapa.pad() && etapa.pad().limpar();
+  $('fAssinar').onclick = async () => {
+    const pad = etapa.pad();
+    if (!pad) { alert('Confirme o CPF primeiro.'); return; }
+    if (pad.vazio()) { alert('Peça para o funcionário assinar no quadro.'); return; }
+    await executar('assinarPeloSistema', [p.id, pad.imagem(), await etapa.evidencias()], 'Assinatura registrada', ['resumo', 'dorm']);
+    fecharDialogo();
+    if (depois) depois();
+  };
+}
+
+let aPendentes = [];
+async function abrirAssinaturas() {
+  App.mostrar('assinaturas');
+  const B = App.base;
+  if (!$('aLocal').options.length) $('aLocal').innerHTML = '<option value="">Todos os locais</option>' + B.locais.map(l => '<option value="' + l.id + '">' + esc(l.nome) + '</option>').join('');
+  // lista + links numa chamada só; com cache no navegador (abre na hora e atualiza por trás)
+  await carregarTela('ass:' + JSON.stringify(filtroAssinaturas()), 'assinaturasTela', [filtroAssinaturas()], desenharTelaAssinaturas);
+}
+function desenharTelaAssinaturas(t) {
+  const B = App.base;
+  desenharAssinaturas(t.lista);
+  const links = t.links;
+  if (links) {
+    $('aLinks').classList.remove('escondido');
+    $('aListaLinks').innerHTML = links.map(l => '<div class="link-faz"><div><b>' + esc(l.nome) + '</b><small style="display:block;color:var(--suave)">' +
+      (l.pendentes ? l.pendentes + ' pendente(s)' : 'nada pendente') + '</small></div><div class="acoes" style="margin:0">' +
+      '<button class="btn sec pequeno" data-copiar="' + esc(l.url) + '">Copiar link</button>' +
+      '<a class="btn sec pequeno" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent('Link das assinaturas de EPI/RH — ' + l.nome + ': ' + l.url) + '">WhatsApp</a>' +
+      (B.pode.trocarLink ? '<button class="btn perigo pequeno" data-trocar="' + l.local + '">Trocar link</button>' : '') + '</div></div>').join('');
+  }
+}
+$('aLocal').onchange = listarAssinaturas;
+$('aSituacao').onchange = listarAssinaturas;
+
+const filtroAssinaturas = () => ({ local: $('aLocal').value, situacao: $('aSituacao').value });
+async function listarAssinaturas() { await carregarTela('ass:' + JSON.stringify(filtroAssinaturas()), 'assinaturasTela', [filtroAssinaturas()], desenharTelaAssinaturas); }
+function desenharAssinaturas(lista) {
+  aPendentes = lista;
+  if (!aPendentes.length) { $('aLista').innerHTML = '<div class="vazio">Nada aqui. 👍</div>'; return; }
+  const porLocal = {};
+  aPendentes.forEach(a => { (porLocal[a.local] = porLocal[a.local] || []).push(a); });
+  $('aLista').innerHTML = Object.keys(porLocal).map(loc => '<div class="grupo-local">' + esc(App.nomeLocal(loc)) + ' (' + porLocal[loc].length + ')</div>' +
+    porLocal[loc].map(a => '<div class="lista-item pend"><div style="flex:1;min-width:0">' + assinaturaLinhaHtml(a) +
+      '<small>' + (a.situacao === 'Pendente' ? '' : a.situacao === 'Assinada' ? 'assinada em ' + esc(a.assinadaEm) + ' · ' + esc(a.colhidaPor) : 'cancelada') + '</small>' +
+      (a.problema ? '<div class="aviso erro" style="white-space:pre-line">Problema informado: ' + esc(a.problema) + '</div>' : '') + '</div><div>' +
+      (a.situacao === 'Pendente' ? '<button class="btn pequeno" data-assinar="' + a.id + '">Assinar aqui</button>' :
+        a.imagem ? '<a class="chip valido" target="_blank" rel="noopener" href="' + esc(a.imagem) + '">ver assinatura</a>' : '<span class="chip">' + esc(a.situacao) + '</span>') +
+      '</div></div>').join('')).join('');
+}
+$('tela-assinaturas').addEventListener('click', async ev => {
+  const assinar = ev.target.closest('[data-assinar]');
+  const copiar = ev.target.closest('[data-copiar]');
+  const trocar = ev.target.closest('[data-trocar]');
+  if (assinar) abrirAssinatura(aPendentes.find(a => a.id === assinar.dataset.assinar), () => abrirAssinaturas());
+  if (copiar) {
+    try { await navigator.clipboard.writeText(copiar.dataset.copiar); toast('Link copiado'); }
+    catch (e) { prompt('Copie o link:', copiar.dataset.copiar); }
+  }
+  if (trocar && confirm('Trocar o link desta fazenda? O link antigo para de funcionar e você precisa mandar o novo ao almoxarife.')) {
+    await executar('trocarChaveFazenda', [trocar.dataset.trocar], 'Link trocado');
+    abrirAssinaturas();
+  }
+});
+
+/* Cadastros gerais: funcionários e locais */
+let gAtual = 'funcionarios';
+document.querySelectorAll('#gSub button').forEach(b => b.onclick = () => {
+  gAtual = b.dataset.cad;
+  if (App.atual === 'gerais') Menu.marcar();
+  document.querySelectorAll('#gSub button').forEach(x => x.classList.toggle('ativo', x === b));
+  $('gBusca').value = '';
+  desenharGerais();
+});
+$('gBusca').oninput = desenharGerais;
+$('gNovo').onclick = () => ({ funcionarios: () => formFunc({}), locais: () => formLocal({}), empregadores: () => formEmpregador({}),
+  ambientes: () => App.modulos.dorm.formMoradia({}) })[gAtual]();
+
+function desenharGerais() {
+  const b = $('gBusca').value.trim().toLowerCase();
+  const tem = s => !b || String(s).toLowerCase().includes(b);
+  const B = App.base;
+  let itens = [];
+  const A = B.ambientes;
+  const moraEm = f => { const o = A.ocupacoes.find(x => x.funcId === String(f.id)); return o ? descMoradia(o) : ''; };
+  if (gAtual === 'funcionarios') itens = B.funcionarios.filter(f => tem(f.nome + ' ' + f.cpf + ' ' + f.funcao + ' ' + App.nomeLocal(f.local))).sort((x, y) => x.nome.localeCompare(y.nome)).map(f => ({
+    titulo: f.nome, sub: [f.funcao, App.nomeLocal(f.local) + (f.registro && f.registro !== f.local ? ' (registro: ' + App.nomeLocal(f.registro) + ')' : ''), moraEm(f), f.cpf].filter(Boolean).join(' · '),
+    chip: f.status === 'Inativo' ? '<span class="chip">inativo</span>' : '', abrir: () => formFunc(f) }));
+  else if (gAtual === 'locais') itens = B.locais.filter(l => tem(l.nome)).map(l => ({
+    titulo: l.nome, sub: [l.tipo === 'Fazenda' ? 'Propriedade' : l.tipo, l.caepf ? 'CAEPF ' + l.caepf : '', l.cidade].filter(Boolean).join(' · '), chip: l.ativo ? '' : '<span class="chip">inativo</span>', abrir: () => formLocal(l) }));
+  else if (gAtual === 'empregadores') {
+    // Um empregador por local (como na ficha): "FAZENDA SÃO PAULO - ANTONIO ...", com CPF/CNPJ e CAEPF de cada um.
+    B.empregadores.forEach(e => {
+      const ls = B.locais.filter(l => l.empregador === e.id);
+      if (!ls.length && tem(e.nome + ' ' + e.documento)) itens.push({ titulo: e.nome, sub: [e.documento, 'nenhum local de trabalho'].filter(Boolean).join(' · '),
+        chip: e.ativo ? '' : '<span class="chip">inativo</span>', abrir: () => formEmpregador(e) });
+      ls.forEach(l => {
+        const nome = l.nome.toUpperCase() + ' - ' + e.nome.toUpperCase();
+        if (!tem(nome + ' ' + e.documento + ' ' + l.caepf)) return;
+        itens.push({ titulo: nome, sub: [e.documento ? (e.documento.length > 14 ? 'CNPJ ' : 'CPF ') + e.documento : '', l.caepf ? 'CAEPF ' + l.caepf : '', l.cidade].filter(Boolean).join(' · '),
+          chip: !e.ativo ? '<span class="chip">inativo</span>' : !l.ativo ? '<span class="chip">local inativo</span>' : '', abrir: () => formEmpregador(e) });
+      });
+    });
+  }
+  else itens = A.moradias.filter(m => tem(m.nome + ' ' + App.nomeLocal(m.local))).sort((x, y) => App.nomeLocal(x.local).localeCompare(App.nomeLocal(y.local)) || x.nome.localeCompare(y.nome, 'pt', { numeric: true })).map(m => {
+    const qs = A.quartos.filter(q => q.moradia === m.id && q.ativo);
+    const ocup = A.ocupacoes.filter(o => o.moradia === m.id).length;
+    return { titulo: (m.tipo === 'Casa' ? '🏠 ' : '🛏️ ') + m.nome, sub: [App.nomeLocal(m.local), m.tipo, m.tipo === 'Alojamento' ? qs.length + ' quarto(s), ' + ocup + '/' + qs.reduce((s, q) => s + q.vagas, 0) + ' vagas ocupadas' : (ocup ? ocup + ' morador(es)' : 'livre')].join(' · '),
+      chip: m.ativo ? '' : '<span class="chip">inativo</span>', abrir: () => App.modulos.dorm.formMoradia(m) };
+  });
+  desenharListaCadastro($('gLista'), itens, b);
+}
+
+function desenharListaCadastro(caixa, itens, busca) {
+  if (!itens.length) { caixa.innerHTML = '<div class="vazio">Nada cadastrado' + (busca ? ' com essa busca' : '') + '.</div>'; return; }
+  caixa.innerHTML = '';
+  itens.forEach(i => {
+    const d = document.createElement('div');
+    d.className = 'lista-item';
+    d.innerHTML = '<div><b>' + esc(i.titulo) + '</b><small>' + esc(i.sub) + '</small></div><div>' + i.chip + '</div>';
+    d.onclick = i.abrir;
+    caixa.appendChild(d);
+  });
+}
+
+function formFunc(f) {
+  const B = App.base;
+  const A = B.ambientes;
+  const temDorm = B.modulos.some(m => m.id === 'dorm');
+  const atual = f.id ? A.ocupacoes.find(o => o.funcId === String(f.id)) : null;
+  abrirDialogo('<h2>' + (f.id ? 'Editar funcionário' : 'Novo funcionário') + '</h2>' +
+    campo('fNome', 'Nome completo', f.nome || '') +
+    '<div class="linha"><div>' + campo('fCpf', 'CPF', f.cpf || '', 'inputmode="numeric"') + '</div><div>' + campo('fFuncao', 'Cargo / Função', f.funcao || '') + '</div></div>' +
+    '<div class="linha"><div>' + campo('fAdm', 'Data de admissão', f.admissao || '', 'type="date"') + '</div><div>' + campo('fDem', 'Data de demissão', f.demissao || '', 'type="date"') + '</div></div>' +
+    '<div class="linha"><div><label>Trabalha em</label><select id="fLocal">' + opcoesLocais(f.local) + '</select></div>' +
+    '<div><label>Registrado em (empregador e CAEPF da ficha)</label><select id="fRegistro">' + opcoesLocais(f.registro || f.local, l => l.tipo !== 'Escritório') + '</select></div></div>' +
+    '<label>Status</label><select id="fStatus"><option' + (f.status !== 'Inativo' ? ' selected' : '') + '>Ativo</option><option' + (f.status === 'Inativo' ? ' selected' : '') + '>Inativo</option></select>' +
+    (temDorm ? '<div class="dorm-mor" style="margin-top:12px"><b>Moradia</b>' +
+      (atual ? '<div class="aviso neutro" style="margin-top:6px">Mora em <b>' + esc(descMoradia(atual)) + '</b> desde ' + esc(dataBr(atual.entrada)) + '.</div>' +
+        '<div class="acoes"><button class="btn sec pequeno" id="fMorMudar" type="button">Mudar de moradia</button><button class="btn sec pequeno" id="fMorSaida" type="button">Registrar saída</button></div>' : '') +
+      '<div id="fMorEscolha"' + (atual ? ' class="escondido"' : '') + '>' +
+      '<div class="linha"><div><label>' + (atual ? 'Nova moradia' : 'Onde vai morar') + '</label><select id="fMorTipo"><option value="">Não mora na fazenda</option><option value="Casa">Casa</option><option value="Alojamento">Alojamento</option></select></div>' +
+      '<div><label>Data de entrada</label><input type="date" id="fMorData" value="' + esc(B.hoje) + '"></div></div>' +
+      '<div id="fMorOnde" class="escondido"><label id="fMorOndeRot">Casa</label><select id="fMorLugar"></select></div>' +
+      '<div id="fMorItensCaixa" class="escondido"><label>Itens entregues</label><div id="fMorItens"></div><div class="acoes"><button class="btn sec pequeno" id="fMorMaisItem" type="button">+ item</button></div></div>' +
+      '<div class="aviso neutro" id="fMorAviso" style="display:none"></div></div></div>' : '') +
+    '<label>Observações</label><textarea id="fObs" rows="3">' + esc(f.obs || '') + '</textarea>' +
+    '<div class="aviso neutro">Com data de demissão, o funcionário fica inativo.</div>' + botoes);
+  let mudando = false;
+  if (temDorm) {
+    const montarLugar = () => {
+      const tipo = $('fMorTipo').value, loc = $('fLocal').value;
+      $('fMorOnde').classList.toggle('escondido', !tipo);
+      $('fMorItensCaixa').classList.toggle('escondido', tipo !== 'Alojamento');
+      $('fMorAviso').style.display = tipo ? 'block' : 'none';
+      if (!tipo) return;
+      $('fMorOndeRot').textContent = tipo === 'Casa' ? 'Casa' : 'Alojamento · quarto · vaga livre';
+      const ms = A.moradias.filter(m => m.ativo && m.tipo === tipo && m.local === loc).sort((x, y) => x.nome.localeCompare(y.nome, 'pt', { numeric: true }));
+      let ops = [];
+      if (tipo === 'Casa') ops = ms.map(m => { const n = A.ocupacoes.filter(o => o.moradia === m.id).length; return '<option value="' + m.id + '">' + esc(m.nome) + (n ? ' (' + n + ' morador' + (n > 1 ? 'es' : '') + ')' : ' (livre)') + '</option>'; });
+      else ms.forEach(m => A.quartos.filter(q => q.moradia === m.id && q.ativo).sort((x, y) => x.nome.localeCompare(y.nome, 'pt', { numeric: true })).forEach(q => {
+        for (let v = 1; v <= q.vagas; v++) if (!A.ocupacoes.some(o => o.quarto === q.id && o.vaga === v)) ops.push('<option value="' + m.id + '|' + q.id + '|' + v + '">' + esc(m.nome + ' · ' + q.nome + ' · vaga ' + v) + '</option>');
+      }));
+      $('fMorLugar').innerHTML = ops.length ? ops.join('') : '<option value="">nenhuma ' + (tipo === 'Casa' ? 'casa' : 'vaga livre') + ' em ' + esc(App.nomeLocal(loc)) + ' — cadastre em Ambientes</option>';
+      if (tipo === 'Alojamento' && !$('fMorItens').children.length) novoItemMor();
+      $('fMorAviso').textContent = tipo === 'Casa' ? 'Ao salvar, o termo de uso da moradia vai para assinatura.' : 'Ao salvar, o recebimento dos itens vai para assinatura (se houver itens).';
+    };
+    const novoItemMor = () => {
+      const d = document.createElement('div');
+      d.className = 'linha'; d.style.alignItems = 'center';
+      d.innerHTML = '<div><select class="fmItem"><option value="">— item —</option>' + A.itens.slice().sort().map(i => '<option>' + esc(i) + '</option>').join('') + '</select></div>' +
+        '<div style="display:flex;gap:6px"><input type="number" class="fmQtd" min="0" step="any" value="1" style="width:6em"><button class="btn perigo pequeno" type="button">remover</button></div>';
+      d.querySelector('.btn').onclick = () => d.remove();
+      $('fMorItens').appendChild(d);
+    };
+    $('fMorTipo').onchange = montarLugar;
+    $('fLocal').addEventListener('change', montarLugar);
+    $('fMorMaisItem').onclick = novoItemMor;
+    if (atual) {
+      $('fMorMudar').onclick = () => { mudando = true; $('fMorEscolha').classList.remove('escondido'); $('fMorMudar').parentNode.classList.add('escondido'); };
+      $('fMorSaida').onclick = () => { fecharDialogo(); App.modulos.dorm.abrirMorador(atual.id); };
+    }
+  }
+  $('fSalvar').onclick = async () => {
+    const tipo = temDorm ? $('fMorTipo').value : '';
+    const lugar = tipo ? $('fMorLugar').value : '';
+    if (tipo && !lugar) { alert('Escolha a ' + (tipo === 'Casa' ? 'casa' : 'vaga') + ', ou "Não mora na fazenda".'); return; }
+    const dadosF = { id: f.id, nome: $('fNome').value, cpf: $('fCpf').value, funcao: $('fFuncao').value, local: $('fLocal').value,
+      registro: $('fRegistro').value, status: $('fStatus').value, admissao: $('fAdm').value, demissao: $('fDem').value, obs: $('fObs').value };
+    if (!tipo) {
+      // Sem moradia: salva sem esperar (confere o básico aqui para não perder o que foi digitado).
+      if (!dadosF.nome.trim()) { alert('Informe o nome.'); return; }
+      if (!cpfOk(dadosF.cpf)) { alert('CPF inválido.'); return; }
+      salvarSemEsperar('salvarFuncionario', [dadosF], 'Funcionário salvo', ['base'], () => formFunc(Object.assign({}, f, dadosF)));
+      return;
+    }
+    const id = await executar('salvarFuncionario', [{ id: f.id, nome: $('fNome').value, cpf: $('fCpf').value, funcao: $('fFuncao').value, local: $('fLocal').value,
+      registro: $('fRegistro').value, status: $('fStatus').value, admissao: $('fAdm').value, demissao: $('fDem').value, obs: $('fObs').value }], tipo ? '' : 'Funcionário salvo', tipo ? null : ['base']);
+    if (!tipo) { fecharDialogo(); return; }
+    // Moradia: (sai da atual, se estiver mudando) e entra na nova, com termo/itens para assinatura.
+    if (mudando && atual) await executar('dormSaida', [{ ocupacaoId: atual.id, data: $('fMorData').value, devolucoes: [], obs: 'Mudou de moradia' }]);
+    const [moradiaId, quartoId, vaga] = lugar.split('|');
+    const itens = tipo === 'Alojamento' ? Array.from(document.querySelectorAll('#fMorItens .linha')).map(d => ({ item: d.querySelector('.fmItem').value, qtd: d.querySelector('.fmQtd').value })).filter(i => i.item) : [];
+    const r = await executar('dormEntrada', [{ data: $('fMorData').value, moradiaId: moradiaId, quartoId: quartoId, vaga: vaga, funcIds: [String(id)], itens: itens }], 'Funcionário salvo', ['base', 'dorm']);
+    if (!r.pendencias.length) { fecharDialogo(); return; }
+    const p = r.pendencias[0];
+    abrirDialogo('<h2>Funcionário salvo</h2><p>A assinatura de <b>' + esc(p.funcionario) + '</b> (' + esc(p.tipo) + ') foi para o <b>link da ' + esc(r.localNome) + '</b>.</p>' +
+      '<div class="acoes"><button class="btn" data-fechar>Ok</button><button class="btn sec" type="button" id="fAssinarAqui">Assinar neste aparelho</button></div>');
+    $('fAssinarAqui').onclick = () => abrirAssinatura(p, () => toast('Assinatura registrada'));
+  };
+}
+
+/** Texto curto da moradia de um morador (ex.: "Alojamento A · Quarto 2 · vaga 3 (Fazenda São Paulo)"). */
+function descMoradia(o) {
+  return o.moradiaNome + (o.quartoNome ? ' · ' + o.quartoNome + ' · vaga ' + o.vaga : '') + ' (' + App.nomeLocal(o.local) + ')';
+}
+/** Confere o CPF na tela (mesma regra do servidor), para não fechar o formulário à toa. */
+function cpfOk(v) {
+  const c = String(v || '').replace(/\D/g, '');
+  if (c.length !== 11 || /^(\d)\1{10}$/.test(c)) return false;
+  const dv = n => { let s = 0; for (let i = 0; i < n; i++) s += Number(c[i]) * (n + 1 - i); const r = (s * 10) % 11; return r === 10 ? 0 : r; };
+  return dv(9) === Number(c[9]) && dv(10) === Number(c[10]);
+}
+function opcoesLocais(sel, filtro) {
+  return App.base.locais.filter(l => (l.ativo || l.id === sel) && (!filtro || filtro(l) || l.id === sel))
+    .map(l => '<option value="' + l.id + '"' + (l.id === sel ? ' selected' : '') + '>' + esc(l.nome) + '</option>').join('');
+}
+
+function formEmpregador(e) {
+  abrirDialogo('<h2>' + (e.id ? 'Editar empregador' : 'Novo empregador') + '</h2>' +
+    campo('feNome', 'Nome / razão social', e.nome || '', 'placeholder="ex.: ANTONIO CESAR MARTINS DE BARROS"') +
+    campo('feDoc', 'CPF ou CNPJ', e.documento || '', 'inputmode="numeric"') +
+    '<div class="aviso neutro">Produtor rural pessoa física usa CPF. Se for criado um CNPJ (reforma tributária), é só trocar aqui.</div>' +
+    (e.id ? '<label>Locais de trabalho deste empregador</label>' + (App.base.locais.filter(l => l.empregador === e.id).map(l => '<div class="lista-item" style="cursor:default"><div><b>' +
+      esc(l.nome.toUpperCase() + ' - ' + e.nome.toUpperCase()) + '</b><small>' + esc(l.caepf ? 'CAEPF ' + l.caepf : 'sem CAEPF') + '</small></div></div>').join('') ||
+      '<div class="vazio">Nenhum local ligado a este empregador.</div>') + '<div class="aviso neutro">O CAEPF e o endereço de cada um ficam em Locais de trabalho.</div>' : '') +
+    (e.id ? '<label><input type="checkbox" id="feAtivo" style="width:auto"' + (e.ativo ? ' checked' : '') + '> Ativo</label>' : '') + botoes);
+  $('fSalvar').onclick = async () => {
+    const d = { id: e.id, nome: $('feNome').value, documento: $('feDoc').value, ativo: e.id ? $('feAtivo').checked : true };
+    salvarSemEsperar('salvarEmpregador', [d], 'Empregador salvo', ['base'], () => formEmpregador(Object.assign({}, e, d)));
+  };
+}
+
+function formLocal(l) {
+  const B = App.base;
+  const empSel = l.empregador || (B.empregadores[0] || {}).id;
+  abrirDialogo('<h2>' + (l.id ? 'Editar local de trabalho' : 'Nova propriedade') + '</h2>' + campo('fNomeL', 'Nome', l.nome || '', 'placeholder="ex.: Fazenda Boa Vista"') +
+    '<label>Empregador</label><select id="fEmpL">' + B.empregadores.filter(e => e.ativo || e.id === empSel).map(e => '<option value="' + e.id + '"' + (e.id === empSel ? ' selected' : '') + '>' + esc(e.nome) + '</option>').join('') + '</select>' +
+    '<div class="aviso neutro" id="fEmpPrevia"></div>' +
+    campo('fCaepfL', 'CAEPF (ou CNPJ)', l.caepf || '') +
+    campo('fEndL', 'Endereço', l.endereco || '') +
+    '<div class="linha3"><div>' + campo('fBairroL', 'Bairro', l.bairro || '', 'placeholder="ZONA RURAL"') + '</div><div>' +
+    campo('fCidadeL', 'Cidade - UF', l.cidade || '', 'placeholder="ex.: ÁGUA BOA - MT"') + '</div><div>' + campo('fCepL', 'CEP', l.cep || '') + '</div></div>' +
+    (l.id && l.tipo !== 'Escritório' ? '<label><input type="checkbox" id="fAtivoL" style="width:auto" ' + (l.ativo ? 'checked' : '') + '> Ativo</label>' : '') + botoes);
+  const previa = () => {
+    const e = B.empregadores.find(x => x.id === $('fEmpL').value);
+    $('fEmpPrevia').textContent = 'Na ficha de EPI: ' + ($('fNomeL').value || 'nome do local').toUpperCase() + ' - ' + (e ? e.nome.toUpperCase() : '');
+  };
+  $('fEmpL').onchange = previa; $('fNomeL').oninput = previa; previa();
+  $('fSalvar').onclick = async () => {
+    const d = { id: l.id, nome: $('fNomeL').value, ativo: $('fAtivoL') ? $('fAtivoL').checked : true, cidade: $('fCidadeL').value,
+      empregador: $('fEmpL').value, caepf: $('fCaepfL').value, endereco: $('fEndL').value, bairro: $('fBairroL').value, cep: $('fCepL').value };
+    salvarSemEsperar('salvarLocal', [d], 'Local salvo', ['base'], () => formLocal(Object.assign({}, l, d)));
+  };
+}
+</script>
+
+<!-- Comportamento de cada módulo -->
+<script>
+/* ===== Módulo EPI ===== */
+(function () {
+  let E = null; // { epis, cas, saldos } do servidor
+  const nomeLocal = id => App.nomeLocal(id);
+  const epiPorId = id => E.epis.find(e => String(e.id) === String(id));
+  const nomeEpi = e => e ? e.descricao + (e.tamanho ? ' — ' + e.tamanho : '') : '';
+  const saldo = (local, epi) => { const s = E.saldos.find(x => x.local === local && String(x.epi) === String(epi)); return s ? s.saldo : 0; };
+  const classeCa = s => ({ 'Vencido': 'vencido', 'Vencendo': 'vencendo', 'Sem validade': 'sem', 'Válido': 'valido' }[s] || '');
+
+  App.modulos.epi = {
+    async abrir() {
+      if (!E) aplicar(await executar('epiCarregar'));
+      ir('inicio');
+    },
+    aplicar: aplicar, // dados novos que chegam junto das gravações ou ao entrar
+    /** Números para a visão geral: total em estoque, EPIs cadastrados e quantos estão abaixo do mínimo (escritório). */
+    resumo() {
+      if (!E) return null;
+      return { total: E.saldos.reduce((s, x) => s + (x.saldo > 0 ? x.saldo : 0), 0), itens: E.epis.filter(e => e.ativo).length,
+        baixo: E.epis.filter(e => e.ativo && e.minimo > 0 && saldo('ESC', e.id) < e.minimo).length };
+    },
+    aoMudarBase() { if (E) montarSelects(); }
+  };
+  const BE = ['epi', 'resumo']; // gravações do EPI recebem o EPI e o contador de pendências (não a base inteira)
+
+  function aplicar(dados) {
+    E = dados;
+    montarSelects();
+    desenharInicio();
+    desenharCadastro();
+  }
+
+  function ir(tela) {
+    App.mostrar('epi-' + tela, 'EPIs');
+    if (tela === 'entrada' && !$('entItens').children.length) novoItemEntrada();
+    if (tela === 'transferir' && !$('trItens').children.length) novoItemTransf();
+    if (tela === 'historico') buscarHistorico();
+    if (tela === 'fichas') desenharFichas();
+    if (tela === 'entregar') { montarFuncionarios(); if (!$('enItens').children.length) novoItemEntrega(); atualizarDica(); }
+  }
+  document.querySelectorAll('nav[data-modulo="epi"] button').forEach(b => b.onclick = () => ir(b.dataset.tela));
+
+  function opcoesEpi(selecionado, mostrarSaldoEsc) {
+    const ativos = E.epis.filter(e => e.ativo || String(e.id) === String(selecionado));
+    const cats = {};
+    ativos.forEach(e => { (cats[e.categoria || 'Sem categoria'] = cats[e.categoria || 'Sem categoria'] || []).push(e); });
+    let h = '<option value="">— escolha o EPI —</option>';
+    Object.keys(cats).sort().forEach(c => {
+      h += '<optgroup label="' + esc(c) + '">';
+      cats[c].sort((a, b) => nomeEpi(a).localeCompare(nomeEpi(b))).forEach(e => {
+        const s = mostrarSaldoEsc ? ' (escritório: ' + fmt(saldo('ESC', e.id)) + ')' : '';
+        h += '<option value="' + e.id + '"' + (String(e.id) === String(selecionado) ? ' selected' : '') + '>' + esc(nomeEpi(e) + s) + '</option>';
+      });
+      h += '</optgroup>';
+    });
+    return h;
+  }
+
+  function montarSelects() {
+    const B = App.base;
+    const locaisAtivos = B.locais.filter(l => l.ativo);
+    $('saldoLocal').innerHTML = '<option value="">Todos os locais</option>' + locaisAtivos.map(l => '<option value="' + l.id + '">' + esc(l.nome) + '</option>').join('');
+    $('hLocal').innerHTML = '<option value="">Todos</option>' + B.locais.map(l => '<option value="' + l.id + '">' + esc(l.nome) + '</option>').join('');
+    $('trDestino').innerHTML = '<option value="">— escolha —</option>' + locaisAtivos.filter(l => l.tipo === 'Fazenda').map(l => '<option value="' + l.id + '">' + esc(l.nome) + '</option>').join('');
+    $('hEpi').innerHTML = '<option value="">Todos</option>' + E.epis.map(e => '<option value="' + e.id + '">' + esc(nomeEpi(e)) + '</option>').join('');
+    if (!$('entData').value) $('entData').value = B.hoje;
+    if (!$('trData').value) $('trData').value = B.hoje;
+    if (!$('enData').value) $('enData').value = B.hoje;
+    const locEn = $('enLocal').value || 'ESC';
+    $('enLocal').innerHTML = locaisAtivos.map(l => '<option value="' + l.id + '"' + (l.id === locEn ? ' selected' : '') + '>' + esc(l.nome) + '</option>').join('');
+    montarFuncionarios();
+    document.querySelectorAll('#entItens .item, #trItens .item').forEach(div => {
+      const sel = div.querySelector('select.epi');
+      sel.innerHTML = opcoesEpi(sel.value, div.dataset.tipo === 'tr');
+    });
+    document.querySelectorAll('#enItens .item').forEach(div => {
+      const sel = div.querySelector('select.epi');
+      sel.innerHTML = opcoesEpiLocal(sel.value);
+    });
+  }
+
+  /* ---------- Entrega e devolução ---------- */
+  let enModo = 'entrega';
+  document.querySelectorAll('#enSub button').forEach(b => b.onclick = () => {
+    enModo = b.dataset.modo;
+    document.querySelectorAll('#enSub button').forEach(x => x.classList.toggle('ativo', x === b));
+    $('enTitulo').textContent = enModo === 'entrega' ? 'Entrega ao funcionário' : 'Devolução do funcionário';
+    $('enSalvar').textContent = enModo === 'entrega' ? 'Lançar entrega' : 'Lançar devolução';
+    $('enCaixaMotivo').classList.toggle('escondido', enModo !== 'entrega');
+    $('enCaixaDestino').classList.toggle('escondido', enModo === 'entrega');
+    $('enItens').innerHTML = ''; novoItemEntrega(); atualizarDica();
+  });
+  function atualizarDica() {
+    const loc = App.base.locais.find(l => l.id === $('enLocal').value);
+    $('enDica').textContent = enModo !== 'entrega' ? 'Devolução não precisa de assinatura; fica registrada na ficha do funcionário.' :
+      loc && loc.tipo === 'Escritório' ? 'A assinatura vai para o link do Escritório: abra o link no celular para o funcionário assinar.' :
+      'A assinatura vai para o link da ' + (loc ? loc.nome : 'fazenda') + '. O almoxarife colhe pelo celular.';
+  }
+  function montarFuncionarios() {
+    const local = $('enLocal').value;
+    const atual = $('enFunc').value;
+    const lista = App.base.funcionarios.filter(f => f.status !== 'Inativo' && (!$('enTodos').checked || f.local === local))
+      .sort((a, b) => a.nome.localeCompare(b.nome));
+    $('enFunc').innerHTML = '<option value="">— escolha —</option>' + lista.map(f => '<option value="' + f.id + '"' + (String(f.id) === atual ? ' selected' : '') + '>' +
+      esc(f.nome + (f.funcao ? ' — ' + f.funcao : '') + (f.local !== local ? ' (' + nomeLocal(f.local) + ')' : '')) + '</option>').join('');
+    if (!lista.length) $('enFunc').innerHTML = '<option value="">Nenhum funcionário ativo neste local</option>';
+  }
+  $('enLocal').onchange = () => {
+    montarFuncionarios(); atualizarDica();
+    document.querySelectorAll('#enItens .item select.epi').forEach(sel => { sel.innerHTML = opcoesEpiLocal(sel.value); });
+  };
+  $('enTodos').onchange = montarFuncionarios;
+
+  /** EPIs com o saldo do local escolhido (na entrega, só os que têm saldo). */
+  function opcoesEpiLocal(selecionado) {
+    const local = $('enLocal').value;
+    const lista = E.epis.filter(e => (e.ativo && (enModo !== 'entrega' || saldo(local, e.id) > 0)) || String(e.id) === String(selecionado))
+      .sort((a, b) => nomeEpi(a).localeCompare(nomeEpi(b)));
+    if (!lista.length) return '<option value="">Sem EPI com saldo neste local</option>';
+    return '<option value="">— escolha o EPI —</option>' + lista.map(e => '<option value="' + e.id + '"' + (String(e.id) === String(selecionado) ? ' selected' : '') + '>' +
+      esc(nomeEpi(e) + (enModo === 'entrega' ? ' (tem ' + fmt(saldo(local, e.id)) + ')' : '')) + '</option>').join('');
+  }
+  function novoItemEntrega() {
+    const div = document.createElement('div');
+    div.className = 'item'; div.dataset.tipo = 'en';
+    div.innerHTML = '<div class="topo"><span>Item</span><button class="btn perigo pequeno tirar" type="button">remover</button></div>' +
+      '<label>EPI</label><select class="epi"></select>' +
+      '<div class="linha"><div><label>Quantidade</label><input class="qtd" type="number" min="0" step="any" inputmode="decimal" value="1"></div>' +
+      (enModo === 'entrega' ? '<div><label>CA</label><input class="ca" inputmode="numeric"></div>' : '<div></div>') + '</div><div class="msg-ca"></div>';
+    $('enItens').appendChild(div);
+    const sel = div.querySelector('.epi');
+    sel.innerHTML = opcoesEpiLocal('');
+    sel.onchange = () => {
+      const e = epiPorId(sel.value);
+      if (div.querySelector('.ca')) div.querySelector('.ca').value = e ? e.ca : '';
+      const c = e && e.ca && E.cas.find(x => x.ca === e.ca);
+      div.querySelector('.msg-ca').innerHTML = c && c.situacao === 'Vencido' ? '<div class="aviso">Atenção: o CA ' + esc(c.ca) + ' está vencido.</div>' : '';
+    };
+    div.querySelector('.tirar').onclick = () => div.remove();
+  }
+  $('enMais').onclick = novoItemEntrega;
+
+  $('enSalvar').onclick = async () => {
+    const dados = { data: $('enData').value, local: $('enLocal').value, funcId: $('enFunc').value, obs: $('enObs').value,
+      motivo: $('enMotivo').value, destino: $('enDestino').value,
+      itens: Array.from($('enItens').querySelectorAll('.item')).map(d => ({ epiId: d.querySelector('.epi').value, qtd: d.querySelector('.qtd').value, ca: d.querySelector('.ca') ? d.querySelector('.ca').value : '' })) };
+    if (enModo === 'devolucao') {
+      const r = await executar('epiRegistrarDevolucao', [dados], '', BE);
+      limparEntrega();
+      toast('Devolução lançada (documento ' + r.documento + ')');
+      return;
+    }
+    const r = await executar('epiRegistrarEntrega', [dados], '', BE);
+    limparEntrega();
+    if (r.escritorio) {
+      // No escritório o funcionário assina pelo link, no celular. "Assinar aqui" fica de reserva (ex.: RH já está no celular).
+      abrirDialogo('<h2>Entrega lançada</h2><p>A assinatura de <b>' + esc(r.pendencia.funcionario) + '</b> foi para o <b>link do Escritório</b>. Abra o link no celular e entregue para o funcionário assinar.</p>' +
+        '<div class="acoes"><button class="btn" data-fechar>Ok</button><button class="btn sec" id="enAssinarAqui" type="button">Assinar neste aparelho</button></div>');
+      $('enAssinarAqui').onclick = () => abrirAssinatura(r.pendencia, () => { toast('Entrega ' + r.documento + ' assinada'); });
+    } else toast('Entrega lançada. A assinatura foi para o link da ' + r.localNome + '.');
+  };
+  function limparEntrega() {
+    $('enObs').value = ''; $('enFunc').value = ''; $('enItens').innerHTML = ''; novoItemEntrega();
+  }
+
+  /* ---------- Início ---------- */
+  function desenharInicio() {
+    const abaixo = E.epis.filter(e => e.ativo && e.minimo > 0 && saldo('ESC', e.id) < e.minimo);
+    const emUso = {};
+    E.epis.filter(e => e.ativo && e.ca).forEach(e => { emUso[e.ca] = true; });
+    const casRuins = E.cas.filter(c => emUso[c.ca] && c.situacao !== 'Válido');
+    $('epiResumo').innerHTML =
+      '<div class="cartao" id="rAbaixo"><span class="chip ' + (abaixo.length ? 'vencendo' : 'valido') + '">Escritório</span><b>' + abaixo.length + '</b>abaixo do mínimo</div>' +
+      '<div class="cartao" id="rCa"><span class="chip ' + (casRuins.length ? 'vencendo' : 'valido') + '">CAs em uso</span><b>' + casRuins.length + '</b>vencidos, vencendo ou sem validade</div>';
+    $('rAbaixo').onclick = () => mostrarLista('Abaixo do mínimo (escritório)', abaixo.map(e => esc(nomeEpi(e)) + ' — tem ' + fmt(saldo('ESC', e.id)) + ', mínimo ' + fmt(e.minimo)));
+    $('rCa').onclick = () => mostrarLista('CAs que pedem atenção', casRuins.map(c => 'CA ' + esc(c.ca) + ' <span class="chip ' + classeCa(c.situacao) + '">' + esc(c.situacao) + '</span>' + (c.validade ? ' até ' + dataBr(c.validade) : '')));
+    desenharSaldos();
+  }
+  $('saldoLocal').onchange = desenharSaldos;
+  $('saldoBusca').oninput = desenharSaldos;
+  function desenharSaldos() {
+    const local = $('saldoLocal').value;
+    const busca = $('saldoBusca').value.trim().toLowerCase();
+    const locais = App.base.locais.filter(l => l.ativo && (!local || l.id === local));
+    const epis = E.epis.filter(e => (e.ativo || locais.some(l => saldo(l.id, e.id))) && (!busca || nomeEpi(e).toLowerCase().includes(busca)));
+    if (!epis.length) { $('tabSaldos').innerHTML = '<tr><td class="vazio">Nenhum EPI cadastrado ainda. Comece por Cadastros.</td></tr>'; return; }
+    let h = '<tr><th>EPI</th>' + locais.map(l => '<th class="num">' + esc(l.nome.replace('Fazenda ', '')) + '</th>').join('') + (local ? '' : '<th class="num">Total</th>') + '</tr>';
+    epis.sort((a, b) => nomeEpi(a).localeCompare(nomeEpi(b))).forEach(e => {
+      const vals = locais.map(l => saldo(l.id, e.id));
+      const baixo = e.minimo > 0 && saldo('ESC', e.id) < e.minimo;
+      h += '<tr><td>' + esc(nomeEpi(e)) + (baixo ? ' <span class="chip vencendo">abaixo do mín.</span>' : '') + '</td>' +
+        vals.map(v => '<td class="num">' + (v ? fmt(v) : '<span style="color:#aab">0</span>') + '</td>').join('') +
+        (local ? '' : '<td class="num"><b>' + fmt(vals.reduce((a, b) => a + b, 0)) + '</b></td>') + '</tr>';
+    });
+    $('tabSaldos').innerHTML = h;
+  }
+
+  /* ---------- Itens (entrada e transferência) ---------- */
+  function novoItemEntrada(pre) {
+    pre = pre || {};
+    const div = document.createElement('div');
+    div.className = 'item'; div.dataset.tipo = 'ent';
+    div.dataset.codigo = pre.codigo || ''; div.dataset.descricaoNota = pre.descricao || '';
+    div.innerHTML =
+      (pre.descricao ? '<div class="nota-orig">Na nota: ' + esc(pre.descricao) + (pre.codigo ? ' · cód. ' + esc(pre.codigo) : '') + (pre.qtd ? ' · ' + fmt(pre.qtd) + ' ' + esc(pre.unidade || '') : '') + '</div>' : '') +
+      '<div class="topo"><span>Item</span><span><button class="btn sec pequeno novo-epi" type="button">novo EPI</button> <button class="btn perigo pequeno tirar" type="button">remover</button></span></div>' +
+      '<label>EPI</label><select class="epi"></select>' +
+      '<div class="linha3"><div><label>Quantidade</label><input class="qtd" type="number" min="0" step="any" inputmode="decimal"></div>' +
+      '<div><label>CA</label><input class="ca" inputmode="numeric"></div><div><label>Lote</label><input class="lote"></div></div>' +
+      '<div class="val-ca escondido"><label>Validade deste CA (só na primeira vez)</label><input type="date" class="validade"></div>' +
+      '<div class="msg-ca"></div>';
+    $('entItens').appendChild(div);
+    const sel = div.querySelector('.epi');
+    sel.innerHTML = opcoesEpi(pre.epiId || '');
+    div.querySelector('.qtd').value = pre.qtd || '';
+    div.dataset.caNota = pre.caNota || '';
+    const aoTrocarEpi = () => {
+      const e = epiPorId(sel.value);
+      div.querySelector('.ca').value = div.dataset.caNota || (e ? e.ca : '') || '';
+      avisoCa(div);
+    };
+    sel.onchange = aoTrocarEpi;
+    div.querySelector('.ca').oninput = () => avisoCa(div);
+    div.querySelector('.tirar').onclick = () => div.remove();
+    div.querySelector('.novo-epi').onclick = () => formEpi({ descricao: pre.descricao || '' }, id => { sel.innerHTML = opcoesEpi(id); aoTrocarEpi(); });
+    aoTrocarEpi();
+  }
+  function avisoCa(div) {
+    const e = epiPorId(div.querySelector('.epi').value);
+    const ca = div.querySelector('.ca').value.replace(/\D/g, '');
+    let msg = '';
+    if (e && ca && e.ca && ca !== e.ca) msg = 'O CA atual deste EPI é ' + e.ca + '. Ao lançar, o CA ' + ca + ' passa a ser o atual.';
+    if (div.dataset.caNota && !e) msg = 'CA encontrado na nota: ' + div.dataset.caNota + '.';
+    const c = ca && E.cas.find(x => x.ca === ca);
+    if (c && c.situacao === 'Vencido') msg += (msg ? ' ' : '') + 'Atenção: o CA ' + ca + ' está vencido.';
+    div.querySelector('.val-ca').classList.toggle('escondido', !ca || !!(c && c.validade));
+    div.querySelector('.msg-ca').innerHTML = msg ? '<div class="aviso">' + esc(msg) + '</div>' : '';
+  }
+  $('entMais').onclick = () => novoItemEntrada();
+
+  function novoItemTransf() {
+    const div = document.createElement('div');
+    div.className = 'item'; div.dataset.tipo = 'tr';
+    div.innerHTML = '<div class="topo"><span>Item</span><button class="btn perigo pequeno tirar" type="button">remover</button></div>' +
+      '<label>EPI</label><select class="epi"></select><label>Quantidade</label><input class="qtd" type="number" min="0" step="any" inputmode="decimal">';
+    $('trItens').appendChild(div);
+    div.querySelector('.epi').innerHTML = opcoesEpi('', true);
+    div.querySelector('.tirar').onclick = () => div.remove();
+  }
+  $('trMais').onclick = novoItemTransf;
+
+  /* ---------- Leitura do XML da nota ---------- */
+  $('xmlNota').onchange = async ev => {
+    const arq = ev.target.files[0];
+    if (!arq) return;
+    try {
+      const xml = new DOMParser().parseFromString(await arq.text(), 'text/xml');
+      const um = (el, tag) => { const x = el && el.getElementsByTagName(tag)[0]; return x ? x.textContent.trim() : ''; };
+      const inf = xml.getElementsByTagName('infNFe')[0];
+      if (!inf) throw new Error('Este arquivo não parece ser o XML de uma NF-e.');
+      const emit = inf.getElementsByTagName('emit')[0];
+      const ide = inf.getElementsByTagName('ide')[0];
+      const nota = {
+        chave: (inf.getAttribute('Id') || '').replace(/\D/g, ''),
+        numero: um(ide, 'nNF'), data: (um(ide, 'dhEmi') || um(ide, 'dEmi')).slice(0, 10),
+        fornecedor: um(emit, 'xNome'), cnpj: um(emit, 'CNPJ') || um(emit, 'CPF'),
+        itens: Array.from(inf.getElementsByTagName('det')).map(det => ({
+          codigo: um(det, 'cProd'), descricao: um(det, 'xProd'), qtd: um(det, 'qCom'), unidade: um(det, 'uCom'), infAdic: um(det, 'infAdProd')
+        }))
+      };
+      const r = await executar('epiPrepararNota', [nota]);
+      $('entNota').value = r.numero; $('entFornecedor').value = r.fornecedor; $('entCnpj').value = r.cnpj; $('entChave').value = r.chave;
+      $('entItens').innerHTML = '';
+      r.itens.forEach(i => novoItemEntrada(i));
+      const semEpi = r.itens.filter(i => !i.epiId).length;
+      $('avisoNota').innerHTML =
+        (r.aviso ? '<div class="aviso erro">' + esc(r.aviso) + '</div>' : '') +
+        '<div class="aviso ok">Nota ' + esc(r.numero) + ' de ' + esc(dataBr(r.data)) + ' lida: ' + r.itens.length + ' item(ns).' +
+        (semEpi ? ' Escolha o EPI de ' + semEpi + ' item(ns) — o sistema lembra na próxima nota deste fornecedor.' : '') +
+        ' Itens que não são EPI: toque em "remover".</div>';
+    } catch (e) {
+      if (!/Acesso/.test(e.message)) $('avisoNota').innerHTML = '<div class="aviso erro">' + esc(e.message) + '</div>';
+    }
+    ev.target.value = '';
+  };
+
+  function lerItens(caixa) {
+    return Array.from($(caixa).querySelectorAll('.item')).map(d => ({
+      epiId: d.querySelector('.epi').value, qtd: d.querySelector('.qtd').value,
+      ca: d.querySelector('.ca') ? d.querySelector('.ca').value : '', lote: d.querySelector('.lote') ? d.querySelector('.lote').value : '',
+      validadeCa: d.querySelector('.val-ca:not(.escondido) .validade') ? d.querySelector('.val-ca .validade').value : '',
+      codProduto: d.dataset.codigo || '', descricaoNota: d.dataset.descricaoNota || ''
+    }));
+  }
+
+  $('entSalvar').onclick = async () => {
+    const dados = { data: $('entData').value, nota: $('entNota').value, fornecedor: $('entFornecedor').value, cnpj: $('entCnpj').value,
+      chaveNfe: $('entChave').value, obs: $('entObs').value, itens: lerItens('entItens') };
+    const r = await executar('epiRegistrarEntrada', [dados], '', BE);
+    ['entNota', 'entFornecedor', 'entCnpj', 'entChave', 'entObs'].forEach(id => { $(id).value = ''; });
+    $('entItens').innerHTML = ''; $('avisoNota').innerHTML = '';
+    novoItemEntrada();
+    toast('Entrada lançada (documento ' + r.documento + ')');
+  };
+
+  $('trSalvar').onclick = async () => {
+    const dados = { data: $('trData').value, destino: $('trDestino').value, obs: $('trObs').value, itens: lerItens('trItens') };
+    const r = await executar('epiRegistrarTransferencia', [dados], '', BE);
+    $('trObs').value = ''; $('trItens').innerHTML = '';
+    novoItemTransf();
+    toast('Transferência lançada (documento ' + r.documento + ')');
+  };
+
+  /* ---------- Histórico ---------- */
+  $('hBuscar').onclick = buscarHistorico;
+  async function buscarHistorico() {
+    const f = { local: $('hLocal').value, tipo: $('hTipo').value, epi: $('hEpi').value, de: $('hDe').value, ate: $('hAte').value };
+    await carregarTela('hist:' + JSON.stringify(f), 'epiListarMovimentos', [f], desenharHistorico);
+  }
+  function desenharHistorico(lista) {
+    if (!lista.length) { $('hLista').innerHTML = '<div class="cartao vazio">Nenhum lançamento encontrado.</div>'; return; }
+    const docs = [];
+    const porDoc = {};
+    lista.forEach(m => { if (!porDoc[m.documento]) { porDoc[m.documento] = []; docs.push(m.documento); } porDoc[m.documento].push(m); });
+    $('hLista').innerHTML = docs.map(d => {
+      const ms = porDoc[d];
+      const m0 = ms[0];
+      const estornado = ms.every(m => m.estornado);
+      const tipo = m0.tipo.replace(/ \((saída|entrada)\)/, '');
+      const podeEstornar = App.base.pode.estornar && !estornado && m0.tipo !== 'Estorno';
+      const info = [m0.data, m0.nota ? 'NF ' + m0.nota : '', m0.fornecedor, m0.funcionario].filter(Boolean).join(' · ');
+      return '<div class="doc' + (estornado ? ' estornado' : '') + '"><div class="cab"><div><b>' + esc(tipo) + '</b> · doc. ' + d +
+        (estornado ? ' <span class="chip vencido">estornado</span>' : '') +
+        (m0.assinatura ? ' <span class="chip ' + ({ Assinada: 'valido', Pendente: 'vencendo' }[m0.assinatura] || '') + '">' + esc(m0.assinatura === 'Assinada' ? 'assinada' : m0.assinatura === 'Pendente' ? 'falta assinar' : 'assinatura cancelada') + '</span>' : '') + '<small>' + esc(info) + '</small>' +
+        (m0.obs ? '<small>' + esc(m0.obs) + '</small>' : '') + '<small>' + esc(m0.lancado) + '</small></div>' +
+        (podeEstornar ? '<button class="btn perigo pequeno" data-estornar="' + d + '">Estornar</button>' : '') + '</div>' +
+        ms.map(m => '<div class="lin"><span>' + esc(m.epi) + '<small style="color:var(--suave);display:block">' + esc(nomeLocal(m.local)) + (m.ca ? ' · CA ' + esc(m.ca) : '') + (m.lote ? ' · lote ' + esc(m.lote) : '') + '</small></span><b style="color:' + (m.qtd < 0 ? 'var(--erro)' : 'var(--verde)') + '">' + (m.qtd > 0 ? '+' : '') + fmt(m.qtd) + '</b></div>').join('') +
+        '</div>';
+    }).join('');
+  }
+  $('hLista').addEventListener('click', async ev => {
+    const b = ev.target.closest('[data-estornar]');
+    if (!b) return;
+    const doc = Number(b.dataset.estornar);
+    const motivo = prompt('Estornar o documento ' + doc + ' inteiro.\nInforme o motivo:');
+    if (motivo === null) return;
+    await executar('epiEstornarDocumento', [doc, motivo], 'Estorno lançado', BE);
+    buscarHistorico();
+  });
+
+  /* ---------- Fichas de EPI ---------- */
+  function desenharFichas() {
+    const B = App.base;
+    if (!$('fiLocal').options.length) $('fiLocal').innerHTML = '<option value="">Todos os locais</option>' + B.locais.map(l => '<option value="' + l.id + '">' + esc(l.nome) + '</option>').join('');
+    const loc = $('fiLocal').value, b = $('fiBusca').value.trim().toLowerCase();
+    const lista = B.funcionarios.filter(f => (!loc || f.local === loc) && (!b || f.nome.toLowerCase().includes(b))).sort((x, y) => x.nome.localeCompare(y.nome));
+    $('fiLista').innerHTML = !lista.length ? '<div class="vazio">Nenhum funcionário.</div>' : lista.map(f => '<div class="lista-item"><div><b>' + esc(f.nome) + '</b><small>' +
+      esc([f.funcao, nomeLocal(f.local)].filter(Boolean).join(' · ')) + (f.status === 'Inativo' ? ' · inativo' : '') + '</small></div>' +
+      '<div><button class="btn sec pequeno" data-ficha="' + esc(f.id) + '">Gerar ficha</button></div></div>').join('');
+  }
+  $('fiLocal').onchange = desenharFichas;
+  $('fiBusca').oninput = desenharFichas;
+  $('fiLista').addEventListener('click', async ev => {
+    const b = ev.target.closest('[data-ficha]');
+    if (!b) return;
+    const f = App.base.funcionarios.find(x => String(x.id) === b.dataset.ficha);
+    toast('Gerando a ficha de ' + f.nome + '… (leva alguns segundos)');
+    const r = await executar('epiGerarFicha', [f.id]);
+    abrirDialogo('<h2>Ficha de EPI</h2><p>A ficha de <b>' + esc(f.nome) + '</b> foi gerada e salva na pasta do funcionário no Drive.</p>' +
+      '<div class="acoes"><a class="btn" target="_blank" rel="noopener" href="' + esc(r.url) + '">Abrir ficha (PDF)</a><button class="btn sec" data-fechar>Fechar</button></div>');
+  });
+
+  /* ---------- Cadastros do módulo: EPIs e CAs ---------- */
+  let cadAtual = 'epis';
+  document.querySelectorAll('#epiSubCad button').forEach(b => b.onclick = () => {
+    cadAtual = b.dataset.cad;
+    document.querySelectorAll('#epiSubCad button').forEach(x => x.classList.toggle('ativo', x === b));
+    $('epiCadBusca').value = '';
+    desenharCadastro();
+  });
+  $('epiCadBusca').oninput = desenharCadastro;
+  $('epiCadNovo').onclick = () => (cadAtual === 'epis' ? formEpi({}) : formCa({}));
+
+  function desenharCadastro() {
+    const b = $('epiCadBusca').value.trim().toLowerCase();
+    const tem = s => !b || String(s).toLowerCase().includes(b);
+    let itens;
+    if (cadAtual === 'epis') itens = E.epis.filter(e => tem(nomeEpi(e) + ' ' + e.categoria + ' ' + e.ca)).sort((x, y) => nomeEpi(x).localeCompare(nomeEpi(y))).map(e => ({
+      titulo: nomeEpi(e), sub: [e.categoria, e.unidade, e.ca ? 'CA ' + e.ca : 'sem CA', e.minimo ? 'mín. ' + e.minimo : '', e.prazoTroca ? 'troca a cada ' + e.prazoTroca + ' dias' : ''].filter(Boolean).join(' · '),
+      chip: !e.ativo ? '<span class="chip">inativo</span>' : (e.situacaoCa && e.situacaoCa !== 'Válido' ? '<span class="chip ' + classeCa(e.situacaoCa) + '">CA ' + esc(e.situacaoCa.toLowerCase()) + '</span>' : ''),
+      abrir: () => formEpi(e) }));
+    else itens = E.cas.filter(c => tem(c.ca + ' ' + c.equipamento + ' ' + c.fabricante)).map(c => ({
+      titulo: 'CA ' + c.ca, sub: [c.equipamento, c.fabricante, c.validade ? 'validade ' + dataBr(c.validade) : 'sem validade'].filter(Boolean).join(' · '),
+      chip: '<span class="chip ' + classeCa(c.situacao) + '">' + esc(c.situacao) + '</span>', abrir: () => formCa(c) }));
+    desenharListaCadastro($('epiCadLista'), itens, b);
+  }
+
+  function formEpi(e, depois) {
+    const cats = [...new Set(E.epis.map(x => x.categoria).filter(Boolean))].sort();
+    abrirDialogo('<h2>' + (e.id ? 'Editar EPI' : 'Novo EPI') + '</h2>' +
+      campo('fDesc', 'Descrição', e.descricao || '', 'placeholder="ex.: Botina de segurança"') +
+      '<div class="linha"><div>' + campo('fCat', 'Categoria', e.categoria || '', 'list="listaCat" placeholder="ex.: Calçados"') + '<datalist id="listaCat">' + cats.map(c => '<option value="' + esc(c) + '">').join('') + '</datalist></div>' +
+      '<div>' + campo('fTam', 'Tamanho / numeração', e.tamanho || '', 'placeholder="ex.: 41 ou M"') + '</div></div>' +
+      '<div class="linha"><div>' + campo('fUn', 'Unidade', e.unidade || 'Par', 'list="listaUn"') + '<datalist id="listaUn"><option value="Par"><option value="Unidade"><option value="Caixa"><option value="Kit"></datalist></div>' +
+      '<div>' + campo('fCa', 'CA atual', e.ca || '', 'inputmode="numeric"') + '</div></div>' +
+      '<div id="fValCaCaixa" class="escondido">' + campo('fValCa', 'Validade deste CA (só na primeira vez)', '', 'type="date"') + '</div>' +
+      '<div class="linha"><div>' + campo('fMin', 'Estoque mínimo (escritório)', e.minimo || '', 'type="number" min="0"') + '</div>' +
+      '<div>' + campo('fPrazo', 'Prazo de troca (dias)', e.prazoTroca || '', 'type="number" min="0"') + '</div></div>' +
+      (e.id ? '<label><input type="checkbox" id="fAtivo" style="width:auto" ' + (e.ativo ? 'checked' : '') + '> Ativo</label>' : '') +
+      '<div class="aviso neutro">Cada tamanho é um EPI separado (ex.: Botina 40, Botina 41).</div>' + botoes);
+    const verValidade = () => {
+      const ca = $('fCa').value.replace(/\D/g, '');
+      const c = E.cas.find(x => x.ca === ca);
+      $('fValCaCaixa').classList.toggle('escondido', !ca || !!(c && c.validade));
+    };
+    $('fCa').oninput = verValidade; verValidade();
+    $('fSalvar').onclick = async () => {
+      const id = await executar('epiSalvarItem', [{ id: e.id, descricao: $('fDesc').value, categoria: $('fCat').value, tamanho: $('fTam').value, unidade: $('fUn').value,
+        ca: $('fCa').value, validadeCa: $('fValCaCaixa').classList.contains('escondido') ? '' : $('fValCa').value, minimo: $('fMin').value, prazoTroca: $('fPrazo').value, ativo: e.id ? $('fAtivo').checked : true }], 'EPI salvo', BE);
+      fecharDialogo();
+      if (depois) depois(id);
+    };
+  }
+
+  function formCa(c) {
+    abrirDialogo('<h2>' + (c.ca ? 'CA ' + esc(c.ca) : 'Novo CA') + '</h2>' +
+      campo('fNum', 'Número do CA', c.ca || '', 'inputmode="numeric"' + (c.ca ? ' readonly' : '')) +
+      campo('fVal', 'Validade', c.validade || '', 'type="date"') +
+      campo('fEquip', 'Equipamento', c.equipamento || '') + campo('fFab', 'Fabricante', c.fabricante || '') +
+      (c.ca ? '<div class="acoes"><a href="https://caepi.mte.gov.br/internet/ConsultaCAInternet.aspx" target="_blank" rel="noopener">Consultar este CA no site do governo ↗</a></div>' : '') + botoes);
+    $('fSalvar').onclick = async () => {
+      const d = { ca: $('fNum').value, validade: $('fVal').value, equipamento: $('fEquip').value, fabricante: $('fFab').value };
+      salvarSemEsperar('epiSalvarCa', [d], 'CA salvo', BE, () => formCa(Object.assign({}, c, d)));
+    };
+  }
+})();
+</script>
+
+<script>
+/* ===== Módulo Dormitórios ===== */
+(function () {
+  let D = null; // { moradias, quartos, itens, ocupacoes, itensMov, modelos } do servidor
+  const BD = ['dorm', 'ambientes', 'resumo']; // gravações recebem os dormitórios, os ambientes e o contador (não a base inteira)
+  const nomeLocal = id => App.nomeLocal(id);
+  const fazendas = () => App.base.locais.filter(l => l.ativo);
+  const ativas = () => D.ocupacoes.filter(o => o.situacao === 'Ativa');
+  const quartosDe = m => D.quartos.filter(q => q.moradia === m.id && q.ativo).sort((a, b) => a.nome.localeCompare(b.nome, 'pt', { numeric: true }));
+  const moradorEm = (q, v) => ativas().find(o => o.quarto === q.id && o.vaga === v);
+  const dataBrD = s => (s ? s.split('-').reverse().join('/') : '');
+  const chipAssin = s => (s === 'Pendente' ? ' <span class="chip vencendo">falta assinar</span>' : s === 'Assinada' ? ' <span class="chip valido">assinado</span>' : '');
+
+  App.modulos.dorm = {
+    async abrir() {
+      if (!D) aplicar(await executar('dormCarregar'));
+      ir('painel');
+    },
+    aplicar: aplicar,
+    aoMudarBase() { if (D) montarSelects(); },
+    // Usados pelos cadastros gerais (Ambientes e cadastro do funcionário)
+    formMoradia: m => formMoradia(m),
+    async abrirMorador(ocupacaoId) {
+      if (!D) aplicar(await executar('dormCarregar'));
+      abrirOcupacao(D.ocupacoes.find(o => o.id === ocupacaoId));
+    }
+  };
+
+  function aplicar(dados) {
+    D = dados;
+    montarSelects();
+    desenharPainel();
+    desenharCadastro();
+    if (App.atual === 'dorm-historico') desenharHistorico();
+  }
+
+  function ir(tela) {
+    App.mostrar('dorm-' + tela, 'Dormitórios');
+    if (tela === 'entrada') { if (!$('deData').value) $('deData').value = App.base.hoje; montarEntrada(); }
+    if (tela === 'historico') desenharHistorico();
+    if (tela === 'itens') { if (!$('diData').value) $('diData').value = App.base.hoje; montarItens(); }
+  }
+  document.querySelectorAll('nav[data-modulo="dorm"] button').forEach(b => b.onclick = () => ir(b.dataset.tela));
+
+  function montarSelects() {
+    const ops = (todos) => (todos ? '<option value="">Todas</option>' : '') + fazendas().map(l => '<option value="' + l.id + '">' + esc(l.nome) + '</option>').join('');
+    ['dpLocal', 'dhLocal'].forEach(id => { const v = $(id).value; $(id).innerHTML = ops(true); $(id).value = v; });
+    const v = $('deLocal').value; $('deLocal').innerHTML = ops(false); if (v) $('deLocal').value = v;
+  }
+
+  /* ---------- Painel ---------- */
+  $('dpLocal').onchange = desenharPainel;
+  $('dpBusca').oninput = desenharPainel;
+  function desenharPainel() {
+    const prov = D.modelos.filter(m => m.provisorio);
+    $('dormAvisoModelo').innerHTML = prov.length ? '<div class="aviso dorm-aviso">Texto provisório em uso: ' + prov.map(m => esc(m.tipo)).join(' e ') +
+      '. ' + (App.base.master ? 'Suba o modelo oficial em <b>Modelos de documentos</b> (tela inicial).' : 'O master vai subir o modelo oficial.') + '</div>' : '';
+    const loc = $('dpLocal').value, b = $('dpBusca').value.trim().toLowerCase();
+    const moradias = D.moradias.filter(m => m.ativo && (!loc || m.local === loc));
+    // Resumo
+    let vagas = 0, livres = 0;
+    moradias.filter(m => m.tipo === 'Alojamento').forEach(m => quartosDe(m).forEach(q => { for (let v = 1; v <= q.vagas; v++) { vagas++; if (!moradorEm(q, v)) livres++; } }));
+    const casas = moradias.filter(m => m.tipo === 'Casa');
+    const casasOcup = casas.filter(m => ativas().some(o => o.moradia === m.id)).length;
+    $('dormResumo').innerHTML = '<div class="cartao"><b>' + casasOcup + ' / ' + casas.length + '</b>casas ocupadas</div>' +
+      '<div class="cartao"><b>' + livres + ' / ' + vagas + '</b>vagas livres nos alojamentos</div>' +
+      '<div class="cartao"><b>' + ativas().filter(o => !loc || o.local === loc).length + '</b>moradores</div>';
+    const tem = o => !b || o.funcionario.toLowerCase().includes(b);
+    const porLocal = {};
+    moradias.forEach(m => (porLocal[m.local] = porLocal[m.local] || []).push(m));
+    const locais = Object.keys(porLocal);
+    if (!locais.length) { $('dpLista').innerHTML = '<div class="vazio">Nenhuma casa ou alojamento cadastrado' + (loc ? ' nesta fazenda' : '') + '. Cadastre em <b>Cadastros</b>.</div>'; return; }
+    $('dpLista').innerHTML = locais.map(l => '<div class="grupo-local">' + esc(nomeLocal(l)) + '</div>' +
+      porLocal[l].sort((x, y) => x.tipo.localeCompare(y.tipo) || x.nome.localeCompare(y.nome, 'pt', { numeric: true })).map(m => {
+        if (m.tipo === 'Casa') {
+          const mor = ativas().filter(o => o.moradia === m.id);
+          if (b && !mor.some(tem)) return '';
+          return '<div class="dorm-mor"><div class="cab"><div><b>🏠 ' + esc(m.nome) + '</b> <small>casa</small></div>' +
+            '<button class="btn sec pequeno" data-entrar="' + m.id + '">' + (mor.length ? '+ morador' : 'Lançar entrada') + '</button></div>' +
+            (mor.length ? mor.map(o => '<div class="dorm-morador" data-ocup="' + o.id + '"><span>' + esc(o.funcionario) + chipAssin(o.assinatura) + '</span><small>desde ' + dataBrD(o.entrada) + '</small></div>').join('')
+              : '<small style="color:var(--verde)">livre</small>') + '</div>';
+        }
+        const qs = quartosDe(m);
+        const linhasQ = qs.map(q => {
+          const vs = []; for (let v = 1; v <= q.vagas; v++) vs.push(v);
+          if (b && !vs.some(v => { const o = moradorEm(q, v); return o && tem(o); })) return '';
+          return '<div class="dorm-quarto"><small>' + esc(q.nome) + '</small><div class="dorm-vagas">' + vs.map(v => {
+            const o = moradorEm(q, v);
+            return o ? '<button class="dorm-vaga" data-ocup="' + o.id + '">Vaga ' + v + chipAssin(o.assinatura) + '<small>' + esc(o.funcionario) + '</small></button>'
+              : '<button class="dorm-vaga livre" data-livre="' + m.id + '|' + q.id + '|' + v + '">Vaga ' + v + '<small>livre</small></button>';
+          }).join('') + '</div></div>';
+        }).join('');
+        if (b && !linhasQ) return '';
+        return '<div class="dorm-mor"><div class="cab"><div><b>🛏️ ' + esc(m.nome) + '</b> <small>alojamento</small></div></div>' +
+          (qs.length ? linhasQ : '<small>Nenhum quarto cadastrado.</small>') + '</div>';
+      }).join('')).join('');
+  }
+  $('dpLista').addEventListener('click', ev => {
+    const oc = ev.target.closest('[data-ocup]'), livre = ev.target.closest('[data-livre]'), ent = ev.target.closest('[data-entrar]');
+    if (oc) abrirOcupacao(D.ocupacoes.find(o => o.id === oc.dataset.ocup));
+    if (livre) { const [m, q, v] = livre.dataset.livre.split('|'); prepararEntrada(m, q, v); }
+    if (ent) prepararEntrada(ent.dataset.entrar);
+  });
+
+  /** Itens que o morador ainda tem (entregues − devolvidos) */
+  function itensEmPosse(o) {
+    const s = {};
+    D.itensMov.filter(i => i.ocupacao === o.id).forEach(i => { s[i.item] = (s[i.item] || 0) + (i.tipo === 'Entrega' ? i.qtd : -i.qtd); });
+    return Object.keys(s).filter(k => s[k] > 0).map(k => ({ item: k, qtd: s[k] }));
+  }
+
+  /** Lançamentos de itens do morador (entregas e devoluções), com assinatura e opção de cancelar. */
+  function movsItens(o) {
+    const docs = {};
+    D.itensMov.filter(i => i.ocupacao === o.id && i.doc !== o.doc).forEach(i => { (docs[i.doc] = docs[i.doc] || []).push(i); });
+    const ks = Object.keys(docs).sort((a, b) => Number(b) - Number(a));
+    if (!ks.length) return '';
+    return '<label>Entregas e devoluções de itens</label>' + ks.map(k => {
+      const m = docs[k], ass = D.assinaturasItens[k];
+      return '<div class="lista-item" style="cursor:default"><div><b>' + esc(m[0].tipo) + '</b> · doc. ' + esc(k) + ' · ' + dataBrD(m[0].data) +
+        (ass === 'Pendente' ? ' <span class="chip vencendo">falta assinar</span>' : ass === 'Assinada' ? ' <span class="chip valido">assinado</span>' : '') +
+        '<small>' + m.map(i => fmt(i.qtd) + ' × ' + esc(i.item)).join(', ') + '</small></div>' +
+        (App.base.pode.estornar ? '<div><button class="btn perigo pequeno" type="button" data-cancelar-doc="' + esc(k) + '">Cancelar</button></div>' : '') + '</div>';
+    }).join('');
+  }
+  $('dlg').addEventListener('click', async ev => {
+    const b = ev.target.closest('[data-cancelar-doc]');
+    if (!b) return;
+    const motivo = prompt('Cancelar o lançamento de itens doc. ' + b.dataset.cancelarDoc + '.\nInforme o motivo:');
+    if (!motivo) return;
+    await executar('dormCancelar', [b.dataset.cancelarDoc, motivo], 'Lançamento cancelado', BD);
+    fecharDialogo();
+  });
+
+  function abrirOcupacao(o) {
+    const posse = itensEmPosse(o);
+    const onde = o.moradiaNome + (o.quartoNome ? ' · ' + o.quartoNome + ' · vaga ' + o.vaga : '') + ' (' + nomeLocal(o.local) + ')';
+    const ativa = o.situacao === 'Ativa';
+    abrirDialogo('<h2>' + esc(o.funcionario) + '</h2><div class="ass-sub">' + esc(onde) + '</div>' +
+      '<p>Entrada: <b>' + dataBrD(o.entrada) + '</b>' + (o.saida ? ' · Saída: <b>' + dataBrD(o.saida) + '</b>' : '') + ' · doc. ' + esc(o.doc) + chipAssin(o.assinatura) +
+      (o.situacao === 'Cancelada' ? ' <span class="chip vencido">cancelado</span>' : '') + '</p>' +
+      (o.obs ? '<p style="color:var(--suave)">' + esc(o.obs) + '</p>' : '') +
+      (posse.length ? '<label>Itens com o morador</label>' + posse.map(i => '<div>' + fmt(i.qtd) + ' × ' + esc(i.item) + '</div>').join('') : '') +
+      movsItens(o) +
+      (ativa ? '<h2 style="margin-top:16px">Registrar saída</h2>' + campo('dsData', 'Data de saída', App.base.hoje, 'type="date"') +
+        (posse.length ? '<label>Itens devolvidos</label>' + posse.map((i, n) => '<div class="linha" style="align-items:center"><div>' + esc(i.item) + '</div><div><input type="number" min="0" step="any" class="dsQtd" data-item="' + esc(i.item) + '" value="' + i.qtd + '"></div></div>').join('') : '') +
+        campo('dsObs', 'Observação da saída', '') : '') +
+      '<div class="acoes">' + (ativa ? '<button class="btn" id="dsSalvar">Lançar saída</button>' : '') +
+      (o.situacao !== 'Cancelada' && App.base.pode.estornar ? '<button class="btn perigo" id="dsCancelar" type="button">Cancelar lançamento</button>' : '') +
+      '<button class="btn sec" data-fechar type="button">Fechar</button></div>');
+    if (ativa) $('dsSalvar').onclick = async () => {
+      const dev = Array.from(document.querySelectorAll('.dsQtd')).map(i => ({ item: i.dataset.item, qtd: i.value }));
+      await executar('dormSaida', [{ ocupacaoId: o.id, data: $('dsData').value, devolucoes: dev, obs: $('dsObs').value }], 'Saída lançada', BD);
+      fecharDialogo();
+    };
+    if ($('dsCancelar')) $('dsCancelar').onclick = async () => {
+      const motivo = prompt('Cancelar o lançamento ' + o.doc + ' inteiro (entrada' + (o.tipo === 'Casa' ? ' de todos os moradores deste lançamento' : '') + ').\nInforme o motivo:');
+      if (!motivo) return;
+      await executar('dormCancelar', [o.doc, motivo], 'Lançamento cancelado', BD);
+      fecharDialogo();
+    };
+  }
+
+  /* ---------- Entrada ---------- */
+  function prepararEntrada(moradiaId, quartoId, vaga) {
+    const m = D.moradias.find(x => x.id === moradiaId);
+    ir('entrada');
+    $('deLocal').value = m.local;
+    montarEntrada();
+    $('deMoradia').value = m.id;
+    montarEntrada();
+    if (quartoId) $('deVaga').value = quartoId + '|' + vaga;
+  }
+  $('deLocal').onchange = () => { $('deMoradia').value = ''; montarEntrada(); };
+  $('deMoradia').onchange = montarEntrada;
+
+  function opcoesFuncionarios() {
+    const ocupados = ativas().map(o => o.funcId);
+    const loc = $('deLocal').value;
+    const lista = App.base.funcionarios.filter(f => f.status !== 'Inativo' && ocupados.indexOf(String(f.id)) < 0)
+      .sort((a, b) => (a.local === loc ? 0 : 1) - (b.local === loc ? 0 : 1) || a.nome.localeCompare(b.nome));
+    return '<option value="">— escolha —</option>' + lista.map(f => '<option value="' + esc(f.id) + '">' + esc(f.nome) + (f.local !== loc ? ' (' + esc(nomeLocal(f.local)) + ')' : '') + '</option>').join('');
+  }
+  function novoMorador() {
+    const d = document.createElement('div');
+    d.className = 'linha'; d.style.alignItems = 'center';
+    d.innerHTML = '<div><select class="deFunc">' + opcoesFuncionarios() + '</select></div>' + ($('deMoradores').children.length ? '<div><button class="btn perigo pequeno" type="button">remover</button></div>' : '<div></div>');
+    const r = d.querySelector('.btn'); if (r) r.onclick = () => d.remove();
+    $('deMoradores').appendChild(d);
+  }
+  $('deMaisMorador').onclick = novoMorador;
+  function novoItem() {
+    const d = document.createElement('div');
+    d.className = 'linha'; d.style.alignItems = 'center';
+    d.innerHTML = '<div><select class="deItem"><option value="">— item —</option>' + D.itens.filter(i => i.ativo).sort((a, b) => a.nome.localeCompare(b.nome)).map(i => '<option>' + esc(i.nome) + '</option>').join('') + '</select></div>' +
+      '<div style="display:flex;gap:6px"><input type="number" class="deQtd" min="0" step="any" value="1" style="width:6em"><button class="btn perigo pequeno" type="button">remover</button></div>';
+    d.querySelector('.btn').onclick = () => d.remove();
+    $('deItens').appendChild(d);
+  }
+  $('deMaisItem').onclick = novoItem;
+
+  function montarEntrada() {
+    const loc = $('deLocal').value || (fazendas()[0] || {}).id;
+    if (!$('deLocal').value && loc) $('deLocal').value = loc;
+    const atual = $('deMoradia').value;
+    const ms = D.moradias.filter(m => m.ativo && m.local === loc).sort((x, y) => x.tipo.localeCompare(y.tipo) || x.nome.localeCompare(y.nome, 'pt', { numeric: true }));
+    $('deMoradia').innerHTML = '<option value="">— escolha —</option>' + ms.map(m => '<option value="' + m.id + '">' + (m.tipo === 'Casa' ? '🏠 ' : '🛏️ ') + esc(m.nome) + '</option>').join('');
+    if (atual && ms.some(m => m.id === atual)) $('deMoradia').value = atual;
+    const m = D.moradias.find(x => x.id === $('deMoradia').value);
+    const aloj = m && m.tipo === 'Alojamento';
+    $('deQuartoCaixa').classList.toggle('escondido', !aloj);
+    $('deItensCaixa').classList.toggle('escondido', !aloj);
+    $('deMaisMoradorCaixa').classList.toggle('escondido', !m || aloj);
+    if (aloj) {
+      const v = $('deVaga').value;
+      const ops = [];
+      quartosDe(m).forEach(q => { for (let n = 1; n <= q.vagas; n++) if (!moradorEm(q, n)) ops.push('<option value="' + q.id + '|' + n + '">' + esc(q.nome) + ' · vaga ' + n + '</option>'); });
+      $('deVaga').innerHTML = ops.length ? ops.join('') : '<option value="">sem vaga livre</option>';
+      if (v) $('deVaga').value = v;
+      if (!$('deItens').children.length) novoItem();
+      // alojamento: só 1 morador
+      while ($('deMoradores').children.length > 1) $('deMoradores').lastChild.remove();
+    }
+    if (!$('deMoradores').children.length) novoMorador();
+    else document.querySelectorAll('.deFunc').forEach(s => { const v = s.value; s.innerHTML = opcoesFuncionarios(); s.value = v; });
+    const tipo = m ? (aloj ? 'Termo de itens do alojamento' : 'Termo de uso da moradia') : '';
+    const mod = tipo && D.modelos.find(x => x.tipo === tipo);
+    $('deAvisoTermo').innerHTML = mod ? '<div class="aviso ' + (mod.provisorio ? '' : 'neutro') + '">' + (aloj ? 'Com itens, o morador assina o ' : 'Cada morador assina o ') + esc(tipo) +
+      ' (' + esc(mod.versao) + ').' + (mod.provisorio ? ' Atenção: texto provisório.' : '') + ' A assinatura vai para o link da fazenda.</div>' : '';
+  }
+
+  function limparEntrada() {
+    $('deMoradores').innerHTML = ''; $('deItens').innerHTML = ''; $('deObs').value = '';
+    montarEntrada();
+  }
+
+  $('deSalvar').onclick = async () => {
+    const m = D.moradias.find(x => x.id === $('deMoradia').value);
+    if (!m) { alert('Escolha a casa ou o alojamento.'); return; }
+    const [quartoId, vaga] = ($('deVaga').value || '|').split('|');
+    const dados = { data: $('deData').value, moradiaId: m.id, quartoId: quartoId, vaga: vaga, obs: $('deObs').value,
+      funcIds: Array.from(document.querySelectorAll('.deFunc')).map(s => s.value).filter(Boolean),
+      itens: m.tipo === 'Alojamento' ? Array.from($('deItens').children).map(d => ({ item: d.querySelector('.deItem').value, qtd: d.querySelector('.deQtd').value })).filter(i => i.item) : [] };
+    const r = await executar('dormEntrada', [dados], '', BD);
+    limparEntrada();
+    if (!r.pendencias.length) { toast('Entrada lançada (documento ' + r.documento + ')'); ir('painel'); return; }
+    abrirDialogo('<h2>Entrada lançada</h2><p>' + (r.pendencias.length > 1 ? 'As assinaturas de <b>' + r.pendencias.map(p => esc(p.funcionario)).join('</b> e <b>') + '</b> foram'
+      : 'A assinatura de <b>' + esc(r.pendencias[0].funcionario) + '</b> foi') + ' para o <b>link da ' + esc(r.localNome) + '</b>.</p>' +
+      '<div class="acoes"><button class="btn" data-fechar>Ok</button>' + r.pendencias.map((p, i) => '<button class="btn sec" type="button" data-assinar-aqui="' + i + '">Assinar neste aparelho' + (r.pendencias.length > 1 ? ' — ' + esc(p.funcionario.split(' ')[0]) : '') + '</button>').join('') + '</div>');
+    document.querySelectorAll('[data-assinar-aqui]').forEach(b => b.onclick = () => abrirAssinatura(r.pendencias[Number(b.dataset.assinarAqui)], () => toast('Assinatura registrada')));
+    ir('painel');
+  };
+
+  /* ---------- Itens: entrega e devolução a qualquer momento (entrega gera termo para assinatura) ---------- */
+  let diModo = 'entrega';
+  document.querySelectorAll('#diModo button').forEach(b => b.onclick = () => {
+    diModo = b.dataset.modo;
+    document.querySelectorAll('#diModo button').forEach(x => x.classList.toggle('ativo', x === b));
+    $('diTitulo').textContent = diModo === 'entrega' ? 'Entrega de itens ao morador' : 'Devolução de itens pelo morador';
+    $('diSalvar').textContent = diModo === 'entrega' ? 'Lançar entrega' : 'Lançar devolução';
+    $('diItens').innerHTML = ''; montarItens();
+  });
+  $('diLocal').onchange = () => { $('diFunc').value = ''; montarItens(); };
+  $('diFunc').onchange = () => { $('diItens').innerHTML = ''; montarItens(); };
+  $('diMaisItem').onclick = () => novoItemDi();
+  function moradoresDoLocal(loc) {
+    return ativas().filter(o => o.local === loc).sort((a, b) => a.funcionario.localeCompare(b.funcionario));
+  }
+  function novoItemDi() {
+    const o = D.ocupacoes.find(x => x.id === $('diFunc').value);
+    const lista = diModo === 'devolucao' && o ? itensEmPosse(o).map(i => i.item) : D.itens.filter(i => i.ativo).map(i => i.nome).sort();
+    const d = document.createElement('div');
+    d.className = 'linha'; d.style.alignItems = 'center';
+    d.innerHTML = '<div><select class="diItem"><option value="">— item —</option>' + lista.map(n => '<option>' + esc(n) + '</option>').join('') + '</select></div>' +
+      '<div style="display:flex;gap:6px"><input type="number" class="diQtd" min="0" step="any" value="1" style="width:6em"><button class="btn perigo pequeno" type="button">remover</button></div>';
+    d.querySelector('.btn').onclick = () => d.remove();
+    $('diItens').appendChild(d);
+  }
+  function montarItens() {
+    const v = $('diLocal').value;
+    $('diLocal').innerHTML = fazendas().map(l => '<option value="' + l.id + '">' + esc(l.nome) + '</option>').join('');
+    if (v) $('diLocal').value = v;
+    const loc = $('diLocal').value;
+    const f = $('diFunc').value;
+    const ms = moradoresDoLocal(loc);
+    $('diFunc').innerHTML = '<option value="">— escolha —</option>' + ms.map(o => '<option value="' + o.id + '">' + esc(o.funcionario + ' — ' + o.moradiaNome + (o.quartoNome ? ' · ' + o.quartoNome + ' · vaga ' + o.vaga : '')) + '</option>').join('');
+    if (f && ms.some(o => o.id === f)) $('diFunc').value = f;
+    const o = D.ocupacoes.find(x => x.id === $('diFunc').value);
+    const posse = o ? itensEmPosse(o) : [];
+    $('diPosse').innerHTML = o ? '<div class="aviso neutro">Com o morador: ' + (posse.length ? posse.map(i => fmt(i.qtd) + ' × ' + esc(i.item)).join(', ') : 'nenhum item') + '</div>' :
+      (ms.length ? '' : '<div class="aviso neutro">Nenhum morador nesta fazenda. Lance a entrada em casa ou alojamento antes.</div>');
+    if (!$('diItens').children.length) novoItemDi();
+    const mod = D.modelos.find(x => x.tipo === 'Termo de itens do alojamento');
+    $('diAviso').innerHTML = diModo === 'entrega' ? '<div class="aviso neutro">O morador assina o recebimento (' + esc(mod ? mod.versao : '') + '). A assinatura vai para o link da fazenda.</div>' : '';
+  }
+  $('diSalvar').onclick = async () => {
+    const o = D.ocupacoes.find(x => x.id === $('diFunc').value);
+    if (!o) { alert('Escolha o morador.'); return; }
+    const itens = Array.from($('diItens').children).map(d => ({ item: d.querySelector('.diItem').value, qtd: d.querySelector('.diQtd').value })).filter(i => i.item);
+    const dados = { data: $('diData').value, funcId: o.funcId, itens: itens, obs: $('diObs').value };
+    if (diModo === 'devolucao') {
+      const r = await executar('dormDevolverItens', [dados], '', BD);
+      $('diItens').innerHTML = ''; $('diObs').value = ''; montarItens();
+      toast('Devolução lançada (documento ' + r.documento + ')');
+      return;
+    }
+    const r = await executar('dormEntregarItens', [dados], '', BD);
+    $('diItens').innerHTML = ''; $('diObs').value = ''; montarItens();
+    abrirDialogo('<h2>Entrega lançada</h2><p>A assinatura de <b>' + esc(r.pendencia.funcionario) + '</b> foi para o <b>link da ' + esc(r.localNome) + '</b>.</p>' +
+      '<div class="acoes"><button class="btn" data-fechar>Ok</button><button class="btn sec" type="button" id="diAssinarAqui">Assinar neste aparelho</button></div>');
+    $('diAssinarAqui').onclick = () => abrirAssinatura(r.pendencia, () => toast('Assinatura registrada'));
+  };
+
+  /* ---------- Histórico ---------- */
+  $('dhLocal').onchange = desenharHistorico;
+  $('dhBusca').oninput = desenharHistorico;
+  function desenharHistorico() {
+    const loc = $('dhLocal').value, b = $('dhBusca').value.trim().toLowerCase();
+    const lista = D.ocupacoes.filter(o => (!loc || o.local === loc) && (!b || (o.funcionario + ' ' + o.moradiaNome).toLowerCase().includes(b)))
+      .sort((x, y) => (y.entrada || '').localeCompare(x.entrada || ''));
+    $('dhLista').innerHTML = !lista.length ? '<div class="vazio">Nada encontrado.</div>' : lista.map(o => '<div class="lista-item" data-ocup="' + o.id + '"><div><b>' + esc(o.funcionario) + '</b>' + chipAssin(o.assinatura) +
+      '<small>' + esc(o.moradiaNome + (o.quartoNome ? ' · ' + o.quartoNome + ' · vaga ' + o.vaga : '') + ' · ' + nomeLocal(o.local)) + '</small>' +
+      '<small>' + dataBrD(o.entrada) + (o.saida ? ' → ' + dataBrD(o.saida) : ' → mora lá') + '</small></div>' +
+      '<div><span class="chip' + (o.situacao === 'Ativa' ? ' valido' : o.situacao === 'Cancelada' ? ' vencido' : '') + '">' + esc(o.situacao === 'Ativa' ? 'morando' : o.situacao.toLowerCase()) + '</span></div></div>').join('');
+  }
+  $('dhLista').addEventListener('click', ev => { const c = ev.target.closest('[data-ocup]'); if (c) abrirOcupacao(D.ocupacoes.find(o => o.id === c.dataset.ocup)); });
+
+  /* ---------- Cadastros: casas/alojamentos (com quartos) e itens ---------- */
+  const dcAtual = 'itens'; // casas e alojamentos: cadastros gerais → Ambientes
+  $('dcBusca').oninput = desenharCadastro;
+  $('dcNovo').onclick = () => (dcAtual === 'moradias' ? formMoradia({}) : formItem({}));
+
+  function desenharCadastro() {
+    const b = $('dcBusca').value.trim().toLowerCase();
+    const tem = s => !b || String(s).toLowerCase().includes(b);
+    let itens;
+    if (dcAtual === 'moradias') itens = D.moradias.filter(m => tem(m.nome + ' ' + nomeLocal(m.local))).sort((x, y) => nomeLocal(x.local).localeCompare(nomeLocal(y.local)) || x.nome.localeCompare(y.nome, 'pt', { numeric: true })).map(m => {
+      const qs = quartosDe(m);
+      return { titulo: (m.tipo === 'Casa' ? '🏠 ' : '🛏️ ') + m.nome, sub: [nomeLocal(m.local), m.tipo, m.tipo === 'Alojamento' ? qs.length + ' quarto(s), ' + qs.reduce((s, q) => s + q.vagas, 0) + ' vaga(s)' : ''].filter(Boolean).join(' · '),
+        chip: m.ativo ? '' : '<span class="chip">inativo</span>', abrir: () => formMoradia(m) };
+    });
+    else itens = D.itens.filter(i => tem(i.nome)).sort((x, y) => x.nome.localeCompare(y.nome)).map(i => ({ titulo: i.nome, sub: '', chip: i.ativo ? '' : '<span class="chip">inativo</span>', abrir: () => formItem(i) }));
+    desenharListaCadastro($('dcLista'), itens, b);
+  }
+
+  function formMoradia(m) {
+    const qs = m.id ? App.base.ambientes.quartos.filter(q => q.moradia === m.id) : [];
+    abrirDialogo('<h2>' + (m.id ? 'Editar ' + esc(m.nome) : 'Nova casa ou alojamento') + '</h2>' +
+      '<div class="linha"><div><label>Fazenda</label><select id="fmLocal">' + App.base.locais.filter(l => l.ativo || l.id === m.local).map(l => '<option value="' + l.id + '"' + (l.id === m.local ? ' selected' : '') + '>' + esc(l.nome) + '</option>').join('') + '</select></div>' +
+      '<div><label>Tipo</label><select id="fmTipo"><option' + (m.tipo !== 'Alojamento' ? ' selected' : '') + '>Casa</option><option' + (m.tipo === 'Alojamento' ? ' selected' : '') + '>Alojamento</option></select></div></div>' +
+      campo('fmNome', 'Nome', m.nome || '', 'placeholder="ex.: Casa 3 ou Alojamento A"') + campo('fmObs', 'Observações', m.obs || '') +
+      '<div id="fmQuartosCaixa"><label>Quartos e vagas</label><div id="fmQuartos"></div><div class="acoes"><button class="btn sec pequeno" id="fmMaisQuarto" type="button">+ quarto</button></div></div>' +
+      (m.id ? '<label><input type="checkbox" id="fmAtivo" style="width:auto"' + (m.ativo ? ' checked' : '') + '> Ativo</label>' : '') + botoes);
+    const novoQuarto = q => {
+      q = q || {};
+      const d = document.createElement('div');
+      d.className = 'linha'; d.style.alignItems = 'center'; d.dataset.id = q.id || '';
+      d.innerHTML = '<div><input class="fqNome" placeholder="Quarto ' + ($('fmQuartos').children.length + 1) + '" value="' + esc(q.nome || '') + '"></div>' +
+        '<div style="display:flex;gap:6px;align-items:center"><input class="fqVagas" type="number" min="1" max="50" value="' + (q.vagas || 4) + '" style="width:5em"> vagas' +
+        (q.id ? ' <label style="margin:0;display:flex;gap:4px;align-items:center"><input type="checkbox" class="fqAtivo" style="width:auto"' + (q.ativo !== false ? ' checked' : '') + '>ativo</label>' : ' <button class="btn perigo pequeno" type="button">remover</button>') + '</div>';
+      const r = d.querySelector('.btn'); if (r) r.onclick = () => d.remove();
+      $('fmQuartos').appendChild(d);
+    };
+    qs.forEach(novoQuarto);
+    $('fmMaisQuarto').onclick = () => novoQuarto();
+    const verTipo = () => { const a = $('fmTipo').value === 'Alojamento'; $('fmQuartosCaixa').classList.toggle('escondido', !a); if (a && !$('fmQuartos').children.length) novoQuarto(); };
+    $('fmTipo').onchange = verTipo; verTipo();
+    $('fSalvar').onclick = async () => {
+      const quartos = Array.from($('fmQuartos').children).map((d, i) => ({ id: d.dataset.id, nome: d.querySelector('.fqNome').value || d.querySelector('.fqNome').placeholder,
+        vagas: d.querySelector('.fqVagas').value, ativo: d.querySelector('.fqAtivo') ? d.querySelector('.fqAtivo').checked : true }));
+      const d = { id: m.id, local: $('fmLocal').value, tipo: $('fmTipo').value, nome: $('fmNome').value, obs: $('fmObs').value,
+        ativo: m.id ? $('fmAtivo').checked : true, quartos: quartos };
+      if (!d.nome.trim()) { alert('Informe o nome (ex.: Casa 3, Alojamento A).'); return; }
+      salvarSemEsperar('dormSalvarMoradia', [d], 'Salvo', BD, () => formMoradia(Object.assign({}, m, d)));
+    };
+  }
+
+  function formItem(i) {
+    abrirDialogo('<h2>' + (i.id ? 'Editar item' : 'Novo item do alojamento') + '</h2>' + campo('fiNome', 'Nome', i.nome || '', 'placeholder="ex.: Colchão, Travesseiro, Jogo de cama, Chave"') +
+      (i.id ? '<label><input type="checkbox" id="fiAtivo" style="width:auto"' + (i.ativo ? ' checked' : '') + '> Ativo</label>' : '') + botoes);
+    $('fSalvar').onclick = async () => {
+      const d = { id: i.id, nome: $('fiNome').value, ativo: i.id ? $('fiAtivo').checked : true };
+      if (!d.nome.trim()) { alert('Informe o nome do item.'); return; }
+      salvarSemEsperar('dormSalvarItem', [d], 'Item salvo', BD, () => formItem(Object.assign({}, i, d)));
+    };
+  }
+})();
+</script>
+
+
+<script>
+/* ===== Login, senha e usuários ===== */
+
+function mostrarLogin(msg) {
+  $('menuConta').classList.add('escondido'); $('usuario').textContent = '';
+  document.body.classList.add('deslogado');
+  App.mostrar('login');
+  if (msg) toast(msg);
+  setTimeout(() => $('lUsuario').focus(), 50);
+}
+function mostrarTrocaSenha(obrigatoria) {
+  $('sAviso').classList.toggle('escondido', !obrigatoria);
+  ['sAtual', 'sNova', 'sNova2'].forEach(id => { $(id).value = ''; });
+  App.mostrar('senha');
+  if (!obrigatoria) $('voltar').classList.remove('escondido');
+}
+async function iniciar() {
+  if (!Sessao.ler()) { mostrarLogin(); return; }
+  // Uma chamada só ao entrar: base comum + dados dos módulos.
+  try { App.aplicarDados(await executar('carregarTudo')); } catch (e) { return; }
+  App.mostrar('home');
+}
+
+$('formLogin').onsubmit = async ev => {
+  ev.preventDefault();
+  carregando(true);
+  try {
+    const r = await chamarDireto('entrar', $('lUsuario').value, $('lSenha').value, $('lManter').checked);
+    Sessao.gravar(r.token, $('lManter').checked);
+    $('lSenha').value = '';
+    if (r.trocarSenha) { carregando(false); mostrarTrocaSenha(true); return; }
+    carregando(false);
+    await iniciar();
+  } catch (e) { carregando(false); alert(e.message.replace(/^Error:\s*/, '')); }
+};
+
+$('formSenha').onsubmit = async ev => {
+  ev.preventDefault();
+  if ($('sNova').value !== $('sNova2').value) { alert('As duas senhas novas não são iguais.'); return; }
+  await executar('trocarMinhaSenha', [$('sAtual').value, $('sNova').value], 'Senha trocada');
+  await iniciar();
+};
+
+$('menuConta').onclick = () => {
+  abrirDialogo('<h2>' + esc(App.base ? App.base.nome : '') + '</h2><small style="color:var(--suave)">usuário: ' + esc(App.base ? App.base.usuario : '') + '</small>' +
+    '<div class="acoes"><button class="btn sec" id="cTrocar">Trocar minha senha</button><button class="btn perigo" id="cSair">Sair</button><button class="btn sec" data-fechar>Fechar</button></div>');
+  $('cTrocar').onclick = () => { fecharDialogo(); mostrarTrocaSenha(false); };
+  $('cSair').onclick = async () => {
+    fecharDialogo();
+    try { await chamarDireto('sair', Sessao.ler()); } catch (e) { }
+    Sessao.apagar(); App.base = null; mostrarLogin('Você saiu do sistema.');
+  };
+};
+
+let uDados = null;
+async function abrirUsuarios() {
+  App.mostrar('usuarios');
+  await carregarTela('usuarios', 'usuariosListar', [], desenharUsuarios);
+}
+function desenharUsuarios(dados) {
+  uDados = dados;
+  $('uLista').innerHTML = uDados.usuarios.map(u => '<div class="lista-item" data-login="' + esc(u.login) + '"><div><b>' + esc(u.nome) + '</b> <span class="chip' + (u.perfil === 'Master' ? ' valido' : '') + '">' + esc(u.perfil) + '</span>' +
+    '<small>' + esc(u.login) + ' · ' + (u.ultimoAcesso ? 'último acesso ' + esc(u.ultimoAcesso) : 'nunca entrou') + (u.trocarSenha ? ' · aguardando troca de senha' : '') + '</small></div>' +
+    '<div>' + (u.ativo ? '' : '<span class="chip">inativo</span>') + '</div></div>').join('');
+}
+$('uLista').addEventListener('click', ev => {
+  const c = ev.target.closest('[data-login]');
+  if (c) formUsuario(uDados.usuarios.find(u => u.login === c.dataset.login));
+});
+$('uNovo').onclick = () => formUsuario(null);
+
+function formUsuario(u) {
+  const novo = !u;
+  u = u || { login: '', nome: '', perfil: 'Operador', permissoes: uDados.padrao, ativo: true };
+  abrirDialogo('<h2>' + (novo ? 'Novo usuário' : 'Editar usuário') + '</h2>' +
+    campo('fLogin', 'Usuário (para entrar)', u.login, 'autocapitalize="none" spellcheck="false"' + (novo ? ' placeholder="ex.: maria.rh"' : ' readonly')) +
+    campo('fNomeU', 'Nome', u.nome) +
+    '<label>Perfil</label><select id="fPerfil"><option value="Operador"' + (u.perfil !== 'Master' ? ' selected' : '') + '>Operador (acesso do dia a dia, com limites)</option><option value="Master"' + (u.perfil === 'Master' ? ' selected' : '') + '>Master (tudo, inclusive usuários)</option></select>' +
+    '<div id="fPerms"><label>O que este usuário pode fazer</label>' +
+    uDados.permissoes.map(p => '<label style="display:flex;gap:8px;align-items:center;color:var(--texto)"><input type="checkbox" style="width:auto" value="' + p.id + '"' + (u.permissoes.indexOf(p.id) >= 0 ? ' checked' : '') + '> ' + esc(p.nome) + '</label>').join('') + '</div>' +
+    (novo ? '' : '<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="fAtivoU" style="width:auto"' + (u.ativo ? ' checked' : '') + '> Ativo (desmarque para bloquear o acesso)</label>') +
+    '<div class="acoes"><button class="btn" id="fSalvar">Salvar</button>' + (novo ? '' : '<button class="btn sec" id="fRedefinir" type="button">Redefinir senha</button>') + '<button class="btn sec" type="button" data-fechar>Cancelar</button></div>');
+  const verPerms = () => $('fPerms').classList.toggle('escondido', $('fPerfil').value === 'Master');
+  $('fPerfil').onchange = verPerms; verPerms();
+  $('fSalvar').onclick = async () => {
+    const r = await executar('usuarioSalvar', [{ novo: novo, login: $('fLogin').value, nome: $('fNomeU').value, perfil: $('fPerfil').value,
+      permissoes: Array.from($('fPerms').querySelectorAll('input:checked')).map(i => i.value), ativo: novo ? true : $('fAtivoU').checked }], 'Usuário salvo');
+    if (r.senha) mostrarSenhaProvisoria($('fLogin').value.trim().toLowerCase(), r.senha);
+    else fecharDialogo();
+    abrirUsuarios();
+  };
+  if (!novo) $('fRedefinir').onclick = async () => {
+    if (!confirm('Gerar uma senha provisória nova para ' + u.nome + '? A senha atual deixa de valer.')) return;
+    const r = await executar('usuarioRedefinirSenha', [u.login]);
+    mostrarSenhaProvisoria(u.login, r.senha);
+    abrirUsuarios();
+  };
+}
+/* ===== Modelos de documentos (só master) ===== */
+let mDados = null;
+async function abrirModelos() {
+  App.mostrar('modelos');
+  await carregarTela('modelos', 'modelosListar', [], desenharModelos);
+}
+function desenharModelos(dados) {
+  mDados = dados;
+  $('mLista').innerHTML = mDados.map((t, i) => '<div class="dorm-mor" style="margin-top:12px"><div class="cab"><div><b>' + esc(t.tipo) + '</b><small style="display:block">' +
+    (t.provisorio ? '<span class="chip vencendo">texto provisório</span>' : 'em uso: <b>' + esc(t.versaoAtual) + '</b>') + '</small></div>' +
+    '<button class="btn pequeno" data-mnova="' + i + '">Nova versão</button></div>' +
+    (t.versoes.length ? t.versoes.map(v => '<div class="lista-item" style="cursor:default"><div><b>v' + v.versao + '</b>' + (v.padrao ? ' <span class="chip valido">padrão</span>' : '') +
+      '<small>' + esc(v.criadoEm) + ' · ' + esc(v.criadoPor) + (v.obs ? ' · ' + esc(v.obs) : '') + '</small></div><div style="display:flex;gap:6px">' +
+      '<button class="btn sec pequeno" data-mver="' + i + '|' + v.id + '">Ver</button>' + (v.padrao ? '' : '<button class="btn sec pequeno" data-mpadrao="' + v.id + '">Tornar padrão</button>') + '</div></div>').join('')
+      : '<small style="color:var(--suave)">Nenhuma versão cadastrada ainda.</small>') + '</div>').join('');
+}
+$('mLista').addEventListener('click', async ev => {
+  const nova = ev.target.closest('[data-mnova]'), ver = ev.target.closest('[data-mver]'), padrao = ev.target.closest('[data-mpadrao]');
+  if (nova) formModelo(mDados[Number(nova.dataset.mnova)]);
+  if (ver) {
+    const [i, id] = ver.dataset.mver.split('|');
+    const v = mDados[Number(i)].versoes.find(x => x.id === id);
+    abrirDialogo('<h2>' + esc(mDados[Number(i)].tipo) + ' — v' + v.versao + '</h2><div class="ass-doc">' + esc(v.texto) + '</div><div class="acoes"><button class="btn sec" data-fechar>Fechar</button></div>');
+  }
+  if (padrao && confirm('Usar esta versão nos próximos lançamentos?')) { await executar('modeloTornarPadrao', [padrao.dataset.mpadrao], 'Versão padrão alterada', ['dorm']); abrirModelos(); }
+});
+function formModelo(t) {
+  abrirDialogo('<h2>Nova versão — ' + esc(t.tipo) + '</h2>' +
+    (t.campos.length ? '<div class="aviso neutro">Campos que o sistema preenche sozinho (copie com as chaves): ' + t.campos.map(c => '<b>{' + c + '}</b>').join(' ') + '</div>' : '') +
+    '<label>Texto do documento</label><textarea id="fmTexto" rows="14">' + esc(t.textoAtual) + '</textarea>' +
+    campo('fmObsM', 'Observação da versão (opcional)', '', 'placeholder="ex.: revisado pelo jurídico em 12/2026"') +
+    '<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="fmPadrao" style="width:auto" checked> Tornar padrão agora</label>' + botoes);
+  $('fSalvar').onclick = async () => {
+    const v = await executar('modeloSalvarVersao', [{ tipo: t.tipo, texto: $('fmTexto').value, obs: $('fmObsM').value, padrao: $('fmPadrao').checked }], 'Versão salva', ['dorm']);
+    fecharDialogo(); abrirModelos();
+  };
+}
+
+function mostrarSenhaProvisoria(login, senha) {
+  abrirDialogo('<h2>Senha provisória</h2><p>Passe estes dados para a pessoa. No primeiro acesso, ela vai criar a própria senha.</p>' +
+    '<div class="oque" style="font-size:18px">Usuário: <b>' + esc(login) + '</b><br>Senha: <b>' + esc(senha) + '</b></div>' +
+    '<div class="aviso">Esta senha não aparece de novo. Se perder, gere outra em "Redefinir senha".</div>' +
+    '<div class="acoes"><button class="btn" data-fechar>Pronto</button></div>');
+}
+
+iniciar();
+</script>
+</body>
+</html>

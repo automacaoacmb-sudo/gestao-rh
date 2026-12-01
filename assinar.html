@@ -147,18 +147,18 @@ function evidenciasAparelho() {
 }
 
 /**
- * Etapa de assinatura: pede os 4 últimos dígitos do CPF; se o servidor confirmar (conferir(cpf4)),
+ * Etapa de assinatura: pede os 3 primeiros dígitos do CPF; se o servidor confirmar (conferir(cpf4)),
  * mostra o aceite e libera o quadro. Devolve { liberado(), pad(), evidencias() }.
  */
 function criarEtapaAssinatura(caixa, p, conferir, aoLiberar) {
-  caixa.innerHTML = '<div class="ass-cpf"><label>Para liberar a assinatura, <b>' + escA(p.funcionario) + '</b> digita os <b>4 últimos dígitos do CPF</b>:</label>' +
-    '<div class="ass-cpf-linha"><input class="cpf4" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000"><button class="btn" type="button">Continuar</button></div></div>' +
+  caixa.innerHTML = '<div class="ass-cpf"><label>Para liberar a assinatura, <b>' + escA(p.funcionario) + '</b> digita os <b>3 primeiros números do CPF</b>:</label>' +
+    '<div class="ass-cpf-linha"><input class="cpf4" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="000"><button class="btn" type="button">Continuar</button></div></div>' +
     '<div class="ass-quadro escondido"><div class="ass-aceite">✔ CPF conferido. ' + escA(p.aceite || '') + '</div><div class="ass-pad"></div></div>';
   const inp = caixa.querySelector('.cpf4');
   let pad = null, cpf4 = '';
   async function continuar() {
     const v = inp.value.replace(/\D/g, '');
-    if (v.length !== 4) { alert('Digite os 4 últimos dígitos do CPF.'); return; }
+    if (v.length !== 3) { alert('Digite os 3 primeiros números do CPF.'); return; }
     await conferir(v); // em caso de erro, a tela já avisa
     cpf4 = v;
     caixa.querySelector('.ass-cpf').classList.add('escondido');

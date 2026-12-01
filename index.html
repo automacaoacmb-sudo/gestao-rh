@@ -1337,6 +1337,8 @@ async function abrirAssinaturas() {
 }
 function desenharTelaAssinaturas(t) {
   const B = App.base;
+  // O contador do menu acompanha a lista (assinaturas feitas pelo link do funcionário ou da fazenda acontecem fora desta tela).
+  if (t.pendentes !== undefined && B.assinaturasPendentes !== t.pendentes) { B.assinaturasPendentes = t.pendentes; Local.juntar({ resumo: { assinaturasPendentes: t.pendentes } }); Menu.desenhar(); App.desenharHome(); }
   desenharAssinaturas(t.lista);
   const links = t.links;
   if (links) {
@@ -2599,6 +2601,16 @@ async function iniciar() {
   App.mostrar('home');
   preCarregarTelas();
 }
+
+/** Ao voltar para o sistema (outra aba, celular desbloqueado), atualiza os dados por trás — contador incluso. */
+let ultimaAtualizacao = Date.now();
+function atualizarPorTras() {
+  if (!App.base || !Sessao.ler() || Date.now() - ultimaAtualizacao < 60000) return;
+  ultimaAtualizacao = Date.now();
+  executarFundo('carregarTudo').then(r => App.aplicarDados(r)).catch(() => { });
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') atualizarPorTras(); });
+setInterval(() => { if (document.visibilityState === 'visible') atualizarPorTras(); }, 5 * 60000); // e a cada 5 minutos com a tela aberta
 
 /** Depois de entrar: busca por trás as telas que vão ao servidor, uma de cada vez (sem atrapalhar quem está usando). */
 async function preCarregarTelas() {

@@ -35,7 +35,19 @@
     get run() { return chamada(); },
     url: { getLocation: function (f) { var q = {}; new URLSearchParams(location.search).forEach(function (v, k) { q[k] = v; }); f({ parameter: q, hash: location.hash.slice(1) }); } }
   } };
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+    // Versão nova publicada: oferece atualizar (a tela atual veio da cópia guardada no aparelho).
+    navigator.serviceWorker.addEventListener('message', function (ev) {
+      if (ev.data !== 'nova-versao' || document.getElementById('novaVersao')) return;
+      var d = document.createElement('div');
+      d.id = 'novaVersao';
+      d.style.cssText = 'position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:9999;background:#1f4030;color:#fff;border-radius:10px;padding:10px 12px 10px 16px;font:600 13px system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.25);display:flex;gap:12px;align-items:center';
+      d.innerHTML = 'Nova versão disponível <button style="border:0;border-radius:7px;padding:7px 12px;background:#eaf1ec;color:#1f4030;font-weight:700;cursor:pointer">Atualizar</button>';
+      d.querySelector('button').onclick = function () { location.reload(); };
+      document.body.appendChild(d);
+    });
+  }
 })();
 </script>
 <meta charset="utf-8">

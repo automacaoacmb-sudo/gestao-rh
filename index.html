@@ -504,6 +504,20 @@ function criarPadAssinatura(caixa) {
     </div>
   </section>
 
+  <!-- PENDÊNCIAS (calculadas sozinhas, com a correção em um clique) -->
+  <section class="tela escondido" id="tela-pendencias">
+    <div class="resumo" id="peLocais"></div>
+    <div class="cartao">
+      <div class="linha3">
+        <div><label>Gravidade</label><select id="peNivel"><option value="">Todas</option><option value="vermelho">🔴 Risco (resolver primeiro)</option><option value="amarelo">🟡 Cadastro incompleto</option></select></div>
+        <div><label>Local</label><select id="peLocal"></select></div>
+        <div><label>Buscar</label><input id="peBusca" placeholder="nome ou tipo"></div>
+      </div>
+      <div id="peLista" style="margin-top:8px"></div>
+      <details style="margin-top:14px"><summary style="cursor:pointer;color:var(--brand);font-weight:650" id="peDispTit">Dispensadas</summary><div id="peDisp"></div></details>
+    </div>
+  </section>
+
   <!-- FICHA DO FUNCIONÁRIO (tudo numa tela só) -->
   <section class="tela escondido" id="tela-funcionario"><div id="fuConteudo"></div></section>
 
@@ -976,6 +990,8 @@ const App = {
     const stat = (alvo, rot, ico, valor, rodape, alerta) => '<div class="cartao stat" data-alvo="' + alvo + '"><div class="stat-top">' + rot + ' <span class="stat-icon">' + ico + '</span></div>' +
       '<b>' + valor + '</b><small' + (alerta ? ' style="color:var(--alerta)"' : '') + '>' + rodape + '</small></div>';
     let h = stat(B.pode.cadastros ? 'gerais:funcionarios' : 'home', 'Funcionários ativos', '♙', ativos.length, 'em ' + new Set(ativos.map(f => f.local)).size + ' local(is) de trabalho');
+    const pe = B.pendencias || { total: 0, vermelhas: 0 };
+    h += stat('pendencias', 'Pendências', '⚑', pe.total, pe.vermelhas ? pe.vermelhas + ' de risco (resolver primeiro)' : pe.total ? 'cadastros a completar' : 'tudo em dia', pe.vermelhas > 0);
     h += stat('assinaturas', 'Assinaturas pendentes', '✍', B.assinaturasPendentes, B.assinaturasPendentes ? 'aguardando assinatura' : 'nada pendente', B.assinaturasPendentes > 0);
     const r = temMod('epi') && App.modulos.epi && App.modulos.epi.resumo ? App.modulos.epi.resumo() : null;
     if (r) h += stat('epi-inicio', 'EPIs em estoque', '▣', fmt(r.total), r.baixo ? r.baixo + ' abaixo do mínimo' : r.itens + ' EPI(s) cadastrado(s)', r.baixo > 0);
@@ -1042,6 +1058,7 @@ $('voltar').onclick = () => App.mostrar('home'); // os dados já chegam junto de
 const TELAS = {
   home: ['Painel administrativo', 'Visão geral', 'Acompanhamento das rotinas de RH e operação.'],
   gerais: ['Base do sistema', 'Cadastros gerais', 'Informações compartilhadas entre os módulos.'],
+  pendencias: ['Controle', 'Pendências', 'O que falta nos funcionários — calculado sozinho, com a correção em um clique.'],
   funcionario: ['Cadastros gerais', 'Ficha do funcionário', 'Dados, moradia, EPIs, itens e assinaturas numa tela só.'],
   assinaturas: ['Documentos', 'Assinaturas', 'Pendências por local de trabalho e links fixos de assinatura.'],
   usuarios: ['Administração', 'Usuários', 'Quem acessa o sistema e o que cada um pode fazer.'],
@@ -1067,7 +1084,8 @@ const Menu = {
   abertos: (() => { try { return JSON.parse(localStorage.getItem('rh-menu-grupos') || '[]'); } catch (e) { return []; } })(),
   estrutura() {
     const B = App.base, temMod = id => B.modulos.some(m => m.id === id);
-    const e = [{ sec: 'Principal' }, { alvo: 'home', ico: '⌂', rot: 'Visão geral' }];
+    const e = [{ sec: 'Principal' }, { alvo: 'home', ico: '⌂', rot: 'Visão geral' },
+      { alvo: 'pendencias', ico: '⚑', rot: 'Pendências', contador: (B.pendencias || {}).vermelhas || 0 }];
     if (temMod('epi')) e.push({ grupo: 'epi', ico: '▣', rot: 'EPIs', itens: [['epi-inicio', 'Estoque'], ['epi-entrada', 'Entrada'], ['epi-transferir', 'Transferir'],
       ['epi-entregar', 'Entregar / devolver'], ['epi-historico', 'Histórico'], ['epi-fichas', 'Fichas de EPI'], ['epi-cadastros', 'Cadastros do EPI']] });
     if (temMod('dorm')) e.push({ grupo: 'dorm', ico: '▥', rot: 'Dormitórios', itens: [['dorm-painel', 'Painel de ocupação'], ['dorm-entrada', 'Entrada de morador'],
@@ -1113,6 +1131,7 @@ async function irPara(alvo) {
   document.body.classList.remove('menu-aberto');
   if (alvo === 'home') return App.mostrar('home');
   if (alvo === 'assinaturas') return abrirAssinaturas();
+  if (alvo === 'pendencias') return abrirPendencias();
   if (alvo === 'modelos') return abrirModelos();
   if (alvo === 'usuarios') return abrirUsuarios();
   if (alvo === 'novo-funcionario') { await irPara('gerais:funcionarios'); return formFunc({}); }
@@ -1153,6 +1172,86 @@ document.addEventListener('click', ev => {
 });
 $('avatar').onclick = () => $('menuConta').click();
 
+/* ===== Pendências ===== */
+let peDados = null;
+async function abrirPendencias() {
+  App.mostrar('pendencias');
+  if (!$('peLocal').options.length) $('peLocal').innerHTML = '<option value="">Todos</option>' + App.base.locais.filter(l => l.ativo).map(l => '<option value="' + l.id + '">' + esc(l.nome) + '</option>').join('');
+  await carregarTela('pend', 'pendenciasListar', [], r => { peDados = r; desenharPendencias(); });
+}
+['peNivel', 'peLocal'].forEach(id => { $(id).onchange = () => desenharPendencias(); });
+$('peBusca').oninput = () => desenharPendencias();
+/** Uma pendência com os botões que resolvem (comPessoa = já está na ficha dele, não precisa do nome). */
+function linhaPendencia(p, naFicha) {
+  const b = (acao, rot, sec) => '<button class="btn ' + (sec ? 'sec ' : '') + 'pequeno" data-pe="' + acao + '" data-chave="' + esc(p.chave) + '">' + rot + '</button>';
+  const acoes = { kit: b('kit', 'Entregar kit'), troca: b('troca', 'Entregar'), desligado: naFicha ? '' : b('ficha', 'Abrir ficha'), assinatura: naFicha ? '' : b('ficha', 'Abrir ficha'),
+    moradia: b('alocar', 'Alocar') + b('fora', 'Mora fora', true), celular: b('editar', 'Cadastrar celular'), admissao: b('editar', 'Completar cadastro'), funcaoSemKit: b('kit-def', 'Definir kit') }[p.tipo] || '';
+  return '<div class="lista-item" style="cursor:default"><div style="flex:1;min-width:0">' + (p.nivel === 'vermelho' ? '🔴 ' : '🟡 ') + '<b>' + esc(p.titulo) + '</b>' +
+    (naFicha || !p.funcionario ? '' : ' — ' + esc(p.funcionario)) + '<small>' + esc(p.detalhe) + (p.local && !naFicha ? ' · ' + esc(App.nomeLocal(p.local)) : '') + '</small></div>' +
+    '<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">' + acoes + b('dispensar', 'Dispensar', true) + '</div></div>';
+}
+function desenharPendencias() {
+  const r = peDados; if (!r) return;
+  const nivel = $('peNivel').value, loc = $('peLocal').value, busca = $('peBusca').value.trim().toLowerCase();
+  // % em dia por local
+  $('peLocais').innerHTML = r.porLocal.sort((a, b) => App.nomeLocal(a.local).localeCompare(App.nomeLocal(b.local))).map(l => {
+    const pc = l.total ? Math.round(l.emDia * 100 / l.total) : 100;
+    return '<div class="cartao stat" data-pe-local="' + esc(l.local) + '"><div class="stat-top">' + esc(App.nomeLocal(l.local)) + ' <span class="stat-icon">' + (pc >= 90 ? '✓' : '⚑') + '</span></div><b' + (pc < 70 ? ' style="color:var(--erro)"' : '') + '>' + pc + '%</b><small>' + l.emDia + ' de ' + l.total + ' funcionários em dia</small></div>';
+  }).join('');
+  const lista = r.ativas.filter(p => (!nivel || p.nivel === nivel) && (!loc || p.local === loc) && (!busca || (p.funcionario + ' ' + p.titulo + ' ' + p.detalhe).toLowerCase().includes(busca)))
+    .sort((a, b) => (a.nivel === b.nivel ? 0 : a.nivel === 'vermelho' ? -1 : 1) || a.titulo.localeCompare(b.titulo) || a.funcionario.localeCompare(b.funcionario));
+  const grupos = {};
+  lista.forEach(p => { (grupos[p.titulo] = grupos[p.titulo] || []).push(p); });
+  $('peLista').innerHTML = !lista.length ? '<div class="vazio">Nenhuma pendência' + (nivel || loc || busca ? ' com esse filtro' : '') + '. 👍</div>' :
+    Object.keys(grupos).map(t => '<div class="grupo-local">' + (grupos[t][0].nivel === 'vermelho' ? '🔴 ' : '🟡 ') + esc(t) + ' (' + grupos[t].length + ')</div>' +
+      grupos[t].slice(0, 60).map(p => linhaPendencia(p)).join('') + (grupos[t].length > 60 ? '<div class="vazio">… e mais ' + (grupos[t].length - 60) + '. Use o filtro de local ou a busca.</div>' : '')).join('');
+  $('peDispTit').textContent = 'Dispensadas (' + r.dispensadas.length + ')';
+  $('peDisp').innerHTML = r.dispensadas.length ? r.dispensadas.map(p => '<div class="lista-item" style="cursor:default"><div><b>' + esc(p.titulo) + '</b>' + (p.funcionario ? ' — ' + esc(p.funcionario) : '') +
+    '<small>' + esc(p.detalhe) + ' · motivo: ' + esc(p.motivo) + ' · ' + esc(p.por) + ' em ' + esc(p.em) + '</small></div><div><button class="btn sec pequeno" data-pe="reativar" data-chave="' + esc(p.chave) + '">Reativar</button></div></div>').join('')
+    : '<div class="vazio">Nenhuma.</div>';
+}
+$('peLocais').addEventListener('click', ev => { const c = ev.target.closest('[data-pe-local]'); if (c) { $('peLocal').value = c.dataset.peLocal; desenharPendencias(); } });
+/** Depois de resolver: atualiza a lista e os contadores (o painel e a ficha). */
+function recarregarPendencias() {
+  delete CacheTela.pend;
+  executarFundo('pendenciasListar', [], ['resumo']).then(r => { CacheTela.pend = r; peDados = r; if (App.atual === 'pendencias') desenharPendencias(); }).catch(() => { });
+  if (fuAtual && App.atual === 'funcionario') abrirFuncionario(fuAtual, true);
+}
+document.addEventListener('click', async ev => {
+  const b = ev.target.closest('[data-pe]');
+  if (!b) return;
+  const todas = (peDados ? peDados.ativas.concat(peDados.dispensadas) : []).concat((fuDados && fuDados.pendencias) || []);
+  const p = todas.find(x => x.chave === b.dataset.chave);
+  if (!p) return;
+  const f = App.base.funcionarios.find(x => String(x.id) === String(p.funcId));
+  const acao = b.dataset.pe;
+  if (acao === 'ficha') return abrirFuncionario(p.funcId);
+  if (acao === 'editar' || acao === 'alocar') return formFunc(f);
+  if (acao === 'kit') return App.modulos.epi.prepararEntrega(f.id, f.local, { kit: true });
+  if (acao === 'troca') return App.modulos.epi.prepararEntrega(f.id, f.local, { epi: p.epi });
+  if (acao === 'kit-def') { await irPara('epi-cadastros'); const t = document.querySelector('#epiSubCad [data-cad="kits"]'); if (t) t.click(); return App.modulos.epi.formKit(p.funcao); }
+  if (acao === 'fora') { await executar('funcionarioMoraFora', [p.funcId, true], 'Marcado: mora fora da fazenda', ['base']); return recarregarPendencias(); }
+  if (acao === 'dispensar') {
+    const motivo = prompt('Dispensar "' + p.titulo + '"' + (p.funcionario ? ' de ' + p.funcionario : '') + '.\nMotivo (fica registrado):');
+    if (!motivo) return;
+    await executar('pendenciaDispensar', [p.chave, motivo], 'Pendência dispensada', ['resumo']);
+    return recarregarPendencias();
+  }
+  if (acao === 'reativar') { await executar('pendenciaReativar', [p.chave], 'Pendência reativada', ['resumo']); return recarregarPendencias(); }
+});
+/** Imprime o checklist de desligamento (folha para a rescisão). */
+function imprimirChecklist(f, lista) {
+  const w = window.open('', '_blank');
+  if (!w) { alert('O navegador bloqueou a janela de impressão. Permita pop-ups para este site.'); return; }
+  w.document.write('<html><head><title>Checklist de desligamento - ' + esc(f.nome) + '</title><style>body{font:13px Arial;margin:30px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #999;padding:6px;text-align:left}h1{font-size:18px}</style></head><body>' +
+    '<h1>Checklist de desligamento</h1><p><b>' + esc(f.nome) + '</b> · ' + esc(f.funcao || '') + ' · ' + esc(App.nomeLocal(f.local)) + ' · CPF ' + esc(f.cpf) + '</p>' +
+    '<table><tr><th>Devolvido</th><th>Qtd</th><th>Item</th><th>Grupo</th><th>Entregue em</th><th>Documento</th></tr>' +
+    lista.map(c => '<tr><td style="width:70px">( )</td><td>' + fmt(c.qtd) + '</td><td>' + esc(c.item) + '</td><td>' + esc(c.grupo) + '</td><td>' + dataBr(c.data) + '</td><td>doc. ' + esc(c.doc) +
+      (c.prova && c.prova.codigo ? ' · código ' + esc(c.prova.codigo) : '') + '</td></tr>').join('') + '</table>' +
+    '<p style="margin-top:40px">Conferido por: ______________________________ &nbsp; Data: ____/____/______</p></body></html>');
+  w.document.close(); w.focus(); w.print();
+}
+
 /* ===== Relatórios em Excel (arquivo .csv que o Excel abre direto, com acentos e separador ";") ===== */
 function baixarExcel(nome, cabecalho, linhas) {
   const cel = v => { const t = v === null || v === undefined ? '' : String(v); return /[";\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
@@ -1189,9 +1288,18 @@ function desenharFuncionario() {
   const itensAloj = temDorm ? r.dorm.itens : [];
   const dado = (rot, v) => '<div><small style="color:var(--suave);display:block;font-size:11px;font-weight:650">' + rot + '</small>' + (v ? esc(v) : '<span style="color:var(--suave)">—</span>') + '</div>';
   let h = '';
-  // Checklist de desligamento
-  const desligado = f.demissao || f.status === 'Inativo';
-  if (desligado && (posse.length || itensAloj.length || ocAtiva || pend.length)) {
+  // Pendências do funcionário (as mesmas do painel), com a correção em um clique
+  if (r.pendencias && r.pendencias.length) h += '<div class="cartao"><h2>Pendências</h2>' + r.pendencias.map(p => linhaPendencia(p, true)).join('') + '</div>';
+  // Checklist de desligamento: o que está com ele e precisa voltar na demissão (lembrete para o RH)
+  if (r.checklist && r.checklist.length) h += '<div class="cartao" style="border-color:#e4c98a;background:#fffaf0"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center">' +
+    '<h2 style="margin:0">Checklist de desligamento · ' + r.checklist.length + ' item(ns) a devolver</h2><button class="btn sec pequeno" data-fu="imprimir-checklist">Imprimir</button></div>' +
+    '<p style="color:var(--suave);margin:6px 0">Itens entregues que precisam voltar na demissão (marcados "Devolver na demissão" no cadastro do item).</p>' +
+    r.checklist.map(c => '<div class="lista-item" style="cursor:default"><div><b>' + fmt(c.qtd) + ' × ' + esc(c.item) + '</b> <span class="chip">' + esc(c.grupo) + '</span>' +
+      '<small>entregue em ' + dataBr(c.data) + ' · doc. ' + esc(c.doc) + (c.prova ? ' · ' + (c.prova.situacao === 'Assinada' ? 'assinado em ' + esc(c.prova.assinadaEm) + (c.prova.codigo ? ' (código ' + esc(c.prova.codigo) + ')' : '') : 'assinatura ' + esc(c.prova.situacao.toLowerCase())) : '') + '</small></div></div>').join('') +
+    ((f.demissao || f.status === 'Inativo') ? '<div class="acoes">' + (posse.length ? '<button class="btn pequeno" data-fu="devolver-epi">Lançar devolução de EPI</button>' : '') +
+      (ocAtiva ? '<button class="btn pequeno" data-fu="saida">Registrar saída e devolução de itens</button>' : '') + '</div>' : '') + '</div>';
+  const desligado = false;
+  if (desligado) {
     h += '<div class="cartao" style="border-color:#e4c98a;background:#fffaf0"><h2>⚠ Desligamento: pendências do funcionário</h2>' +
       (f.demissao ? '<p style="margin:0 0 8px">Demissão em <b>' + dataBr(f.demissao) + '</b>. Resolva o que ainda está com ele:</p>' : '') +
       (posse.length ? '<div class="lista-item" style="cursor:default"><div><b>EPIs com o funcionário</b><small>' + posse.map(p => fmt(p.qtd) + ' × ' + esc(p.epi)).join(', ') + '</small></div><div><button class="btn pequeno" data-fu="devolver-epi">Lançar devolução</button></div></div>' : '') +
@@ -1202,7 +1310,8 @@ function desenharFuncionario() {
   }
   // Dados
   h += '<div class="cartao"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start">' +
-    '<div><h2 style="margin:0">' + esc(f.nome) + ' ' + (f.status === 'Inativo' ? '<span class="chip">inativo</span>' : '<span class="chip valido">ativo</span>') + '</h2><small style="color:var(--suave)">' + esc(f.funcao || '') + '</small></div>' +
+    '<div><h2 style="margin:0">' + esc(f.nome) + ' ' + (f.status === 'Inativo' ? '<span class="chip">inativo</span>' : '<span class="chip valido">ativo</span>') +
+      (r.checklist && r.checklist.length ? ' <span class="chip vencendo">' + r.checklist.length + ' a devolver na demissão</span>' : '') + '</h2><small style="color:var(--suave)">' + esc(f.funcao || '') + '</small></div>' +
     '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sec pequeno" data-fu="editar">Editar cadastro</button>' +
     (temEpi ? '<button class="btn sec pequeno" data-fu="ficha-epi">Gerar ficha de EPI</button>' : '') +
     (r.fichas.length ? '<a class="btn sec pequeno" target="_blank" rel="noopener" href="' + esc(r.fichas[0].url) + '">Última ficha (' + esc(r.fichas[0].em) + ')</a>' : '') + '</div></div>' +
@@ -1258,6 +1367,7 @@ $('fuConteudo').addEventListener('click', async ev => {
     if (posse.some(p => p.local !== local)) toast('Há EPIs entregues em outro local: lance a devolução de cada local.');
   }
   if (acao === 'saida') { const o = r.dorm.ocupacoes.find(x => x.situacao === 'Ativa'); if (o) App.modulos.dorm.abrirMorador(o.id); }
+  if (acao === 'imprimir-checklist') imprimirChecklist(f, r.checklist);
   if (acao === 'cancelar-pend') {
     const motivo = prompt('Cancelar as assinaturas pendentes de ' + f.nome + '.\nInforme o motivo:', 'Funcionário desligado');
     if (!motivo) return;
@@ -1431,7 +1541,8 @@ function desenharGerais() {
   const moraEm = f => { const o = A.ocupacoes.find(x => x.funcId === String(f.id)); return o ? descMoradia(o) : ''; };
   if (gAtual === 'funcionarios') itens = B.funcionarios.filter(f => tem(f.nome + ' ' + f.cpf + ' ' + f.funcao + ' ' + App.nomeLocal(f.local))).sort((x, y) => x.nome.localeCompare(y.nome)).map(f => ({
     titulo: f.nome, sub: [f.funcao, App.nomeLocal(f.local) + (f.registro && f.registro !== f.local ? ' (registro: ' + App.nomeLocal(f.registro) + ')' : ''), moraEm(f), f.cpf].filter(Boolean).join(' · '),
-    chip: f.status === 'Inativo' ? '<span class="chip">inativo</span>' : '', abrir: () => abrirFuncionario(f.id) }));
+    chip: (f.status === 'Inativo' ? '<span class="chip">inativo</span> ' : '') + ((B.aDevolver || {})[String(f.id)] ? '<span class="chip vencendo">' + B.aDevolver[String(f.id)] + ' a devolver</span>' : ''),
+    abrir: () => abrirFuncionario(f.id) }));
   else if (gAtual === 'locais') itens = B.locais.filter(l => tem(l.nome)).map(l => ({
     titulo: l.nome, sub: [l.tipo === 'Fazenda' ? 'Propriedade' : l.tipo, l.caepf ? 'CAEPF ' + l.caepf : '', l.cidade].filter(Boolean).join(' · '), chip: l.ativo ? '' : '<span class="chip">inativo</span>', abrir: () => formLocal(l) }));
   else if (gAtual === 'empregadores') {
@@ -1486,7 +1597,7 @@ function formFunc(f) {
       (atual ? '<div class="aviso neutro" style="margin-top:6px">Mora em <b>' + esc(descMoradia(atual)) + '</b> desde ' + esc(dataBr(atual.entrada)) + '.</div>' +
         '<div class="acoes"><button class="btn sec pequeno" id="fMorMudar" type="button">Mudar de moradia</button><button class="btn sec pequeno" id="fMorSaida" type="button">Registrar saída</button></div>' : '') +
       '<div id="fMorEscolha"' + (atual ? ' class="escondido"' : '') + '>' +
-      '<div class="linha"><div><label>' + (atual ? 'Nova moradia' : 'Onde vai morar') + '</label><select id="fMorTipo"><option value="">Não mora na fazenda</option><option value="Casa">Casa</option><option value="Alojamento">Alojamento</option></select></div>' +
+      '<div class="linha"><div><label>' + (atual ? 'Nova moradia' : 'Onde vai morar') + '</label><select id="fMorTipo"><option value="">— ainda não definido —</option><option value="fora"' + (f.moraFora ? ' selected' : '') + '>Mora fora da fazenda (cidade)</option><option value="Casa">Casa</option><option value="Alojamento">Alojamento</option></select></div>' +
       '<div><label>Data de entrada</label><input type="date" id="fMorData" value="' + esc(B.hoje) + '"></div></div>' +
       '<div id="fMorOnde" class="escondido"><label id="fMorOndeRot">Casa</label><select id="fMorLugar"></select></div>' +
       '<div id="fMorItensCaixa" class="escondido"><label>Itens entregues</label><div id="fMorItens"></div><div class="acoes"><button class="btn sec pequeno" id="fMorMaisItem" type="button">+ item</button></div></div>' +
@@ -1496,7 +1607,7 @@ function formFunc(f) {
   let mudando = false;
   if (temDorm) {
     const montarLugar = () => {
-      const tipo = $('fMorTipo').value, loc = $('fLocal').value;
+      const tipo = $('fMorTipo').value === 'fora' ? '' : $('fMorTipo').value, loc = $('fLocal').value;
       $('fMorOnde').classList.toggle('escondido', !tipo);
       $('fMorItensCaixa').classList.toggle('escondido', tipo !== 'Alojamento');
       $('fMorAviso').style.display = tipo ? 'block' : 'none';
@@ -1529,11 +1640,13 @@ function formFunc(f) {
     }
   }
   $('fSalvar').onclick = async () => {
-    const tipo = temDorm ? $('fMorTipo').value : '';
+    const escolha = temDorm ? $('fMorTipo').value : '';
+    const tipo = escolha === 'fora' ? '' : escolha;
     const lugar = tipo ? $('fMorLugar').value : '';
-    if (tipo && !lugar) { alert('Escolha a ' + (tipo === 'Casa' ? 'casa' : 'vaga') + ', ou "Não mora na fazenda".'); return; }
+    if (tipo && !lugar) { alert('Escolha a ' + (tipo === 'Casa' ? 'casa' : 'vaga') + ', ou "Mora fora da fazenda".'); return; }
     const dadosF = { id: f.id, nome: $('fNome').value, cpf: $('fCpf').value, funcao: $('fFuncao').value, local: $('fLocal').value,
       registro: $('fRegistro').value, status: $('fStatus').value, admissao: $('fAdm').value, demissao: $('fDem').value, obs: $('fObs').value, celular: $('fCel').value };
+    if (temDorm && !atual) dadosF.moraFora = escolha === 'fora';
     const celD = dadosF.celular.replace(/\D/g, '');
     if (celD && (celD.length < 10 || celD.length > 11)) { alert('Celular inválido: informe DDD + número (ex.: 66 99999-1234).'); return; }
     if (!tipo) {
@@ -1631,6 +1744,18 @@ function formLocal(l) {
       ir('inicio');
     },
     aplicar: aplicar, // dados novos que chegam junto das gravações ou ao entrar
+    /** Pendências: abre a entrega para o funcionário já com o kit da função ou o EPI da troca. */
+    async prepararEntrega(funcId, local, op) {
+      if (!E) aplicar(await executar('epiCarregar'));
+      ir('entregar');
+      if (enModo !== 'entrega') document.querySelector('#enSub [data-modo="entrega"]').click();
+      if (local && Array.from($('enLocal').options).some(o => o.value === local)) { $('enLocal').value = local; $('enLocal').onchange(); }
+      $('enFunc').value = String(funcId); avisoKit();
+      const f = App.base.funcionarios.find(x => String(x.id) === String(funcId));
+      if (op && op.kit) { const k = kitDa(f.funcao); if (k) preencherKit(f, k); }
+      if (op && op.epi) preencherKit(f, [{ epi: op.epi, qtd: 1 }]);
+    },
+    formKit: fn => formKit(fn),
     /** Desligamento / ficha do funcionário: abre a devolução já preenchida com o que está com ele. */
     async prepararDevolucao(funcId, local, itens) {
       if (!E) aplicar(await executar('epiCarregar'));
@@ -2068,7 +2193,7 @@ function formLocal(l) {
     const tem = s => !b || String(s).toLowerCase().includes(b);
     let itens;
     if (cadAtual === 'epis') itens = E.epis.filter(e => tem(nomeEpi(e) + ' ' + e.categoria + ' ' + e.ca)).sort((x, y) => nomeEpi(x).localeCompare(nomeEpi(y))).map(e => ({
-      titulo: nomeEpi(e), sub: [e.categoria, e.unidade, e.ca ? 'CA ' + e.ca : 'sem CA', e.minimo ? 'mín. ' + e.minimo : '', e.prazoTroca ? 'troca a cada ' + e.prazoTroca + ' dias' : ''].filter(Boolean).join(' · '),
+      titulo: nomeEpi(e), sub: [e.categoria, e.unidade, e.ca ? 'CA ' + e.ca : 'sem CA', e.minimo ? 'mín. ' + e.minimo : '', e.prazoTroca ? 'troca a cada ' + e.prazoTroca + ' dias' : '', e.devolver ? 'devolver na demissão' : ''].filter(Boolean).join(' · '),
       chip: !e.ativo ? '<span class="chip">inativo</span>' : (e.situacaoCa && e.situacaoCa !== 'Válido' ? '<span class="chip ' + classeCa(e.situacaoCa) + '">CA ' + esc(e.situacaoCa.toLowerCase()) + '</span>' : ''),
       abrir: () => formEpi(e) }));
     else if (cadAtual === 'kits') {
@@ -2147,6 +2272,7 @@ function formLocal(l) {
       '<div id="fValCaCaixa" class="escondido">' + campo('fValCa', 'Validade deste CA (só na primeira vez)', '', 'type="date"') + '</div>' +
       '<div class="linha"><div>' + campo('fMin', 'Estoque mínimo (escritório)', e.minimo || '', 'type="number" min="0"') + '</div>' +
       '<div>' + campo('fPrazo', 'Prazo de troca (dias)', e.prazoTroca || '', 'type="number" min="0"') + '</div></div>' +
+      '<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="fDevolver" style="width:auto"' + (e.devolver ? ' checked' : '') + '> Devolver na demissão (entra no checklist de desligamento)</label>' +
       (e.id ? '<label><input type="checkbox" id="fAtivo" style="width:auto" ' + (e.ativo ? 'checked' : '') + '> Ativo</label>' : '') +
       '<div class="aviso neutro">Cada tamanho é um EPI separado (ex.: Botina 40, Botina 41).</div>' + botoes);
     const verValidade = () => {
@@ -2157,7 +2283,7 @@ function formLocal(l) {
     $('fCa').oninput = verValidade; verValidade();
     $('fSalvar').onclick = async () => {
       const id = await executar('epiSalvarItem', [{ id: e.id, descricao: $('fDesc').value, categoria: $('fCat').value, tamanho: $('fTam').value, unidade: $('fUn').value,
-        ca: $('fCa').value, validadeCa: $('fValCaCaixa').classList.contains('escondido') ? '' : $('fValCa').value, minimo: $('fMin').value, prazoTroca: $('fPrazo').value, ativo: e.id ? $('fAtivo').checked : true }], 'EPI salvo', BE);
+        ca: $('fCa').value, validadeCa: $('fValCaCaixa').classList.contains('escondido') ? '' : $('fValCa').value, minimo: $('fMin').value, prazoTroca: $('fPrazo').value, ativo: e.id ? $('fAtivo').checked : true, devolver: $('fDevolver').checked }], 'EPI salvo', BE);
       fecharDialogo();
       if (depois) depois(id);
     };
@@ -2519,7 +2645,7 @@ function formLocal(l) {
       return { titulo: (m.tipo === 'Casa' ? '🏠 ' : '🛏️ ') + m.nome, sub: [nomeLocal(m.local), m.tipo, m.tipo === 'Alojamento' ? qs.length + ' quarto(s), ' + qs.reduce((s, q) => s + q.vagas, 0) + ' vaga(s)' : ''].filter(Boolean).join(' · '),
         chip: m.ativo ? '' : '<span class="chip">inativo</span>', abrir: () => formMoradia(m) };
     });
-    else itens = D.itens.filter(i => tem(i.nome)).sort((x, y) => x.nome.localeCompare(y.nome)).map(i => ({ titulo: i.nome, sub: '', chip: i.ativo ? '' : '<span class="chip">inativo</span>', abrir: () => formItem(i) }));
+    else itens = D.itens.filter(i => tem(i.nome)).sort((x, y) => x.nome.localeCompare(y.nome)).map(i => ({ titulo: i.nome, sub: i.devolver ? 'devolver na demissão' : 'não precisa devolver', chip: i.ativo ? '' : '<span class="chip">inativo</span>', abrir: () => formItem(i) }));
     desenharListaCadastro($('dcLista'), itens, b);
   }
 
@@ -2557,9 +2683,10 @@ function formLocal(l) {
 
   function formItem(i) {
     abrirDialogo('<h2>' + (i.id ? 'Editar item' : 'Novo item do alojamento') + '</h2>' + campo('fiNome', 'Nome', i.nome || '', 'placeholder="ex.: Colchão, Travesseiro, Jogo de cama, Chave"') +
+      '<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="fiDevolver" style="width:auto"' + (i.devolver !== false ? ' checked' : '') + '> Devolver na demissão (entra no checklist de desligamento)</label>' +
       (i.id ? '<label><input type="checkbox" id="fiAtivo" style="width:auto"' + (i.ativo ? ' checked' : '') + '> Ativo</label>' : '') + botoes);
     $('fSalvar').onclick = async () => {
-      const d = { id: i.id, nome: $('fiNome').value, ativo: i.id ? $('fiAtivo').checked : true };
+      const d = { id: i.id, nome: $('fiNome').value, ativo: i.id ? $('fiAtivo').checked : true, devolver: $('fiDevolver').checked };
       if (!d.nome.trim()) { alert('Informe o nome do item.'); return; }
       salvarSemEsperar('dormSalvarItem', [d], 'Item salvo', BD, () => formItem(Object.assign({}, i, d)));
     };

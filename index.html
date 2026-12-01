@@ -1185,7 +1185,8 @@ $('peBusca').oninput = () => desenharPendencias();
 function linhaPendencia(p, naFicha) {
   const b = (acao, rot, sec) => '<button class="btn ' + (sec ? 'sec ' : '') + 'pequeno" data-pe="' + acao + '" data-chave="' + esc(p.chave) + '">' + rot + '</button>';
   const acoes = { kit: b('kit', 'Entregar kit'), troca: b('troca', 'Entregar'), desligado: naFicha ? '' : b('ficha', 'Abrir ficha'), assinatura: naFicha ? '' : b('ficha', 'Abrir ficha'),
-    moradia: b('alocar', 'Alocar') + b('fora', 'Mora fora', true), celular: b('editar', 'Cadastrar celular'), admissao: b('editar', 'Completar cadastro'), funcaoSemKit: b('kit-def', 'Definir kit') }[p.tipo] || '';
+    moradia: b('alocar', 'Alocar') + b('fora', 'Mora fora', true), celular: b('editar', 'Cadastrar celular'), admissao: b('editar', 'Completar cadastro'), funcaoSemKit: b('kit-def', 'Definir kit'),
+    adesao: b('ref', 'Colher'), adesaoPapel: naFicha ? '' : b('ficha', 'Abrir ficha') }[p.tipo] || '';
   return '<div class="lista-item" style="cursor:default"><div style="flex:1;min-width:0">' + (p.nivel === 'vermelho' ? '🔴 ' : '🟡 ') + '<b>' + esc(p.titulo) + '</b>' +
     (naFicha || !p.funcionario ? '' : ' — ' + esc(p.funcionario)) + '<small>' + esc(p.detalhe) + (p.local && !naFicha ? ' · ' + esc(App.nomeLocal(p.local)) : '') + '</small></div>' +
     '<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">' + acoes + b('dispensar', 'Dispensar', true) + '</div></div>';
@@ -1228,6 +1229,7 @@ document.addEventListener('click', async ev => {
   if (acao === 'ficha') return abrirFuncionario(p.funcId);
   if (acao === 'editar' || acao === 'alocar') return formFunc(f);
   if (acao === 'kit') return App.modulos.epi.prepararEntrega(f.id, f.local, { kit: true });
+  if (acao === 'ref') { if (fuAtual !== String(f.id) || App.atual !== 'funcionario') abrirFuncionario(f.id); return colherReferencia(f); }
   if (acao === 'troca') return App.modulos.epi.prepararEntrega(f.id, f.local, { epi: p.epi });
   if (acao === 'kit-def') { await irPara('epi-cadastros'); const t = document.querySelector('#epiSubCad [data-cad="kits"]'); if (t) t.click(); return App.modulos.epi.formKit(p.funcao); }
   if (acao === 'fora') { await executar('funcionarioMoraFora', [p.funcId, true], 'Marcado: mora fora da fazenda', ['base']); return recarregarPendencias(); }
@@ -1318,6 +1320,22 @@ function desenharFuncionario() {
     '<div class="linha3" style="margin-top:12px">' + dado('CPF', f.cpf) + dado('Celular', formatarCel(f.celular)) + dado('Admissão', dataBr(f.admissao)) +
     dado('Trabalha em', App.nomeLocal(f.local)) + dado('Registrado em', App.nomeLocal(f.registro || f.local)) + dado('Demissão', dataBr(f.demissao)) + '</div>' +
     (f.obs ? '<div class="aviso neutro">' + esc(f.obs) + '</div>' : '') + '</div>';
+  // Termo de adesão e assinatura de referência (banco de assinaturas)
+  const rf = r.referencia || {}, ra = rf.ativa;
+  h += '<div class="cartao"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><h2 style="margin:0">Termo de adesão e assinatura de referência</h2>' +
+    (B.pode.cadastros ? '<button class="btn ' + (ra ? 'sec ' : '') + 'pequeno" data-fu="ref-colher">' + (ra ? 'Colher de novo' : 'Colher assinatura de referência') + '</button>' : '') + '</div>' +
+    (ra ? '<div class="lista-item" style="cursor:default"><div><b>Referência v' + ra.versao + '</b> <span class="chip valido">ativa</span> ' +
+        (ra.arquivadoEm ? '<span class="chip valido">papel arquivado</span>' : '<span class="chip vencendo">falta o papel assinado à caneta</span>') +
+        '<small>colhida em ' + esc(ra.colhidaEm) + ' por ' + esc(ra.colhidaPor) + (ra.naoAssina ? ' · não sabe assinar (impressão digital e testemunhas)' : ' · 3 assinaturas') +
+        ' · código ' + esc(ra.codigo) + (ra.arquivadoEm ? ' · papel arquivado em ' + esc(ra.arquivadoEm) + ' por ' + esc(ra.arquivadoPor) : '') + '</small></div></div>' +
+      '<div class="acoes">' + (ra.termoUrl ? '<a class="btn sec pequeno" target="_blank" rel="noopener" href="' + esc(ra.termoUrl) + '">Termo em PDF (imprimir)</a>' : '') +
+        (B.pode.cadastros ? '<button class="btn sec pequeno" data-fu="ref-termo">' + (ra.termoUrl ? 'Gerar PDF de novo' : 'Gerar termo em PDF') + '</button>' : '') +
+        (!ra.arquivadoEm && B.pode.cadastros ? '<button class="btn pequeno" data-fu="ref-arquivar">Papel assinado e arquivado</button>' : '') +
+        (ra.escaneado ? '<a class="btn sec pequeno" target="_blank" rel="noopener" href="' + esc(ra.escaneado) + '">Termo escaneado</a>' : '') + '</div>'
+      : '<div class="aviso">Ainda sem termo de adesão. Com o funcionário presente, colha as 3 assinaturas de referência; o sistema gera o termo para imprimir e assinar à caneta.</div>') +
+    (rf.anteriores && rf.anteriores.length ? '<details style="margin-top:8px"><summary style="cursor:pointer;color:var(--brand);font-weight:650">Referências anteriores (' + rf.anteriores.length + ')</summary>' +
+      rf.anteriores.map(x => '<div class="lista-item" style="cursor:default"><div>v' + x.versao + ' · colhida em ' + esc(x.colhidaEm) + '<small>substituída em ' + esc(x.substituidaEm) + ' · motivo: ' + esc(x.motivo) + '</small></div>' +
+        (x.termoUrl ? '<div><a class="btn sec pequeno" target="_blank" rel="noopener" href="' + esc(x.termoUrl) + '">Termo</a></div>' : '') + '</div>').join('') + '</details>' : '') + '</div>';
   h += '<div class="duas-col">';
   // EPIs
   if (temEpi) {
@@ -1346,7 +1364,7 @@ function desenharFuncionario() {
       '<small>' + (a.situacao === 'Assinada' ? 'assinada em ' + esc(a.assinadaEm) + (a.canal ? ' · ' + esc(a.canal) : '') + (a.codigo ? ' · código ' + esc(a.codigo) : '') :
         a.situacao === 'Pendente' ? 'lançada em ' + esc(a.criadaEm) + (a.linkEnviadoEm ? ' · link enviado ' + esc(a.linkEnviadoEm) + (a.linkAbertoEm ? ' · aberto ' + esc(a.linkAbertoEm) : '') : '') : 'cancelada') + '</small></div>' +
       (a.situacao === 'Pendente' ? '<div style="display:flex;gap:6px;flex-wrap:wrap">' + (a.linkIndividual && a.celular ? '<button class="btn pequeno" data-fu-whats="' + i + '">WhatsApp</button>' : '') +
-        '<button class="btn sec pequeno" data-fu-assinar="' + i + '">Assinar aqui</button></div>' : a.imagem ? '<a class="chip valido" target="_blank" rel="noopener" href="' + esc(a.imagem) + '">ver assinatura</a>' : '') + '</div>').join('')
+        '<button class="btn sec pequeno" data-fu-assinar="' + i + '">Assinar aqui</button></div>' : a.imagem ? '<button class="btn sec pequeno" data-conferir="' + esc(a.id) + '">Conferir</button>' : '') + '</div>').join('')
     : '<div class="vazio">Nenhuma assinatura.</div>') + '</div>';
   $('fuConteudo').innerHTML = h;
 }
@@ -1368,6 +1386,9 @@ $('fuConteudo').addEventListener('click', async ev => {
   }
   if (acao === 'saida') { const o = r.dorm.ocupacoes.find(x => x.situacao === 'Ativa'); if (o) App.modulos.dorm.abrirMorador(o.id); }
   if (acao === 'imprimir-checklist') imprimirChecklist(f, r.checklist);
+  if (acao === 'ref-colher') colherReferencia(f);
+  if (acao === 'ref-arquivar') arquivarTermo(r.referencia.ativa);
+  if (acao === 'ref-termo') { toast('Gerando o termo… (leva alguns segundos)'); const x = await executar('referenciaGerarTermo', [r.referencia.ativa.id]); window.open(x.url, '_blank', 'noopener'); abrirFuncionario(fuAtual, true); }
   if (acao === 'cancelar-pend') {
     const motivo = prompt('Cancelar as assinaturas pendentes de ' + f.nome + '.\nInforme o motivo:', 'Funcionário desligado');
     if (!motivo) return;
@@ -1376,6 +1397,91 @@ $('fuConteudo').addEventListener('click', async ev => {
     abrirFuncionario(fuAtual, true);
   }
 });
+
+/* ===== Banco de assinaturas: termo de adesão + 3 assinaturas de referência (só pelo RH, com o funcionário presente) ===== */
+
+function lerComoDataUrl(arquivo) {
+  return new Promise((ok, erro) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => erro(new Error('Não consegui ler o arquivo.')); fr.readAsDataURL(arquivo); });
+}
+async function colherReferencia(f) {
+  const t = await executar('referenciaTermo', [f.id]);
+  let motivo = '';
+  if (t.substituir) {
+    motivo = prompt('Colher de novo a assinatura de referência de ' + f.nome + '.\nA referência atual fica no histórico como "substituída". Motivo:');
+    if (!motivo) return;
+  }
+  abrirDialogo('<h2>Termo de adesão — ' + esc(f.nome) + '</h2>' +
+    (t.provisorio ? '<div class="aviso">Texto provisório do sistema. O texto oficial (revisado pelo jurídico) é cadastrado em Modelos de documentos.</div>' : '') +
+    '<p style="margin:6px 0">Leia o termo com o funcionário. Depois ele digita o CPF e assina <b>3 vezes</b> na tela.</p>' +
+    '<div class="ass-doc" style="max-height:200px;overflow:auto;white-space:pre-line">' + esc(t.texto) + '</div>' +
+    '<label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="refNao" style="width:auto"> Não sabe assinar (o termo sai com espaço para a impressão digital e 2 testemunhas)</label>' +
+    '<div id="refEtapaCpf"><label>' + esc(f.nome.split(' ')[0]) + ' digita os <b>3 primeiros números do CPF</b>:</label>' +
+      '<div style="display:flex;gap:8px"><input id="refCpf" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="000" style="max-width:120px"><button class="btn" type="button" id="refCpfOk">Continuar</button></div></div>' +
+    '<div id="refQuadros" class="escondido"><p id="refPasso" style="font-weight:650;margin:10px 0 6px"></p><div id="refPad"></div>' +
+      '<div class="acoes"><button class="btn" type="button" id="refProx">Próxima</button><button class="btn sec" type="button" id="refLimpar">Limpar</button></div></div>' +
+    '<div class="acoes"><button class="btn sec" type="button" data-fechar>Cancelar</button></div>');
+  let cpf = '', pad = null;
+  const imagens = [];
+  const salvar = async () => {
+    const x = await executar('referenciaColher', [f.id, imagens, Object.assign({ cpf4: cpf }, evidenciasAparelho()), { naoAssina: $('refNao').checked, motivo: motivo }],
+      'Assinatura de referência registrada', ['resumo']);
+    fecharDialogo();
+    if (x.termoUrl) window.open(x.termoUrl, '_blank', 'noopener');
+    abrirFuncionario(f.id, true);
+  };
+  const passo = () => { $('refPasso').textContent = 'Assinatura ' + (imagens.length + 1) + ' de 3'; $('refProx').textContent = imagens.length === 2 ? 'Concluir e gerar o termo' : 'Próxima'; pad = criarPadAssinatura($('refPad')); };
+  $('refCpfOk').onclick = async () => {
+    const v = $('refCpf').value.replace(/\D/g, '');
+    if (v.length !== 3) { alert('Digite os 3 primeiros números do CPF.'); return; }
+    await executar('referenciaConferirCpf', [f.id, v]);
+    cpf = v;
+    $('refEtapaCpf').classList.add('escondido');
+    if ($('refNao').checked) { if (confirm('Registrar ' + f.nome + ' como "não sabe assinar" e gerar o termo para impressão digital e testemunhas?')) await salvar(); else $('refEtapaCpf').classList.remove('escondido'); return; }
+    $('refNao').disabled = true;
+    $('refQuadros').classList.remove('escondido');
+    passo();
+  };
+  $('refLimpar').onclick = () => pad && pad.limpar();
+  $('refProx').onclick = async () => {
+    if (!pad || pad.vazio()) { alert('Peça para o funcionário assinar no quadro.'); return; }
+    imagens.push(pad.imagem());
+    if (imagens.length < 3) return passo();
+    $('refProx').disabled = true;
+    try { await salvar(); } catch (e) { $('refProx').disabled = false; imagens.pop(); }
+  };
+}
+function arquivarTermo(ref) {
+  abrirDialogo('<h2>Termo de adesão assinado à caneta</h2>' +
+    '<p>Confirme que o funcionário assinou o termo <b>impresso</b> e que ele foi arquivado na pasta dele. Se quiser, anexe o termo escaneado (PDF ou foto).</p>' +
+    '<label>Termo escaneado (opcional)<input type="file" id="refArq" accept="application/pdf,image/*"></label>' +
+    '<div class="acoes"><button class="btn" type="button" id="refArqOk">Confirmar: papel assinado e arquivado</button><button class="btn sec" type="button" data-fechar>Cancelar</button></div>');
+  $('refArqOk').onclick = async () => {
+    const fl = $('refArq').files[0];
+    let arq = null;
+    if (fl) { if (fl.size > 10 * 1024 * 1024) { alert('Arquivo grande demais (máx. 10 MB).'); return; } arq = { dataUrl: await lerComoDataUrl(fl) }; }
+    await executar('referenciaArquivarTermo', [ref.id, arq], 'Termo arquivado', ['resumo']);
+    fecharDialogo();
+    abrirFuncionario(fuAtual, true);
+  };
+}
+/** Conferência lado a lado: a assinatura colhida e as 3 de referência do funcionário. */
+async function conferirAssinatura(id) {
+  abrirDialogo('<h2>Conferir assinatura</h2><div class="vazio">Carregando…</div>');
+  let c;
+  try { c = await executar('assinaturaConferencia', [id]); } catch (e) { fecharDialogo(); return; }
+  const caixa = (src, rot) => '<div style="text-align:center"><div style="border:1px solid var(--borda);border-radius:8px;background:#fff;padding:6px;min-height:70px;display:flex;align-items:center;justify-content:center">' +
+    (src ? '<img src="' + src + '" alt="" style="max-width:100%;max-height:110px">' : '<small>imagem não encontrada</small>') + '</div><small style="color:var(--suave)">' + rot + '</small></div>';
+  const ref = c.referencia;
+  abrirDialogo('<h2>' + esc(c.funcionario) + '</h2><div class="ass-sub">' + esc(c.tipo) + ' · assinada em ' + esc(c.assinadaEm) + (c.codigo ? ' · código ' + esc(c.codigo) : '') + '</div>' +
+    '<label>Assinatura colhida</label>' + caixa(c.imagem, esc([c.canal || c.colhidaPor, c.identificacao].filter(Boolean).join(' · '))) +
+    (!ref ? '<div class="aviso">Este funcionário ainda não tem assinatura de referência para comparar.</div>' :
+      ref.naoAssina ? '<div class="aviso">Funcionário registrado como "não sabe assinar" (termo com impressão digital e testemunhas).</div>' :
+      '<label>Referências (v' + ref.versao + ', colhidas em ' + esc(ref.colhidaEm) + ')</label><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">' +
+        ref.imagens.map((s, i) => caixa(s, 'Referência ' + (i + 1))).join('') + '</div>' +
+      '<p style="color:var(--suave);font-size:12px;margin:8px 0 0">Compare o formato geral, o começo e o fim do traço. A assinatura com o dedo varia um pouco; desconfie de um traço completamente diferente.</p>') +
+    '<div class="acoes">' + (c.imagemUrl ? '<a class="btn sec" target="_blank" rel="noopener" href="' + esc(c.imagemUrl) + '">Abrir imagem original</a>' : '') + '<button class="btn sec" type="button" data-fechar>Fechar</button></div>');
+}
+document.addEventListener('click', ev => { const b = ev.target.closest('[data-conferir]'); if (b) conferirAssinatura(b.dataset.conferir); });
 
 /* ===== Envio do link individual ao funcionário (WhatsApp) ===== */
 
@@ -1480,7 +1586,7 @@ function desenharAssinaturas(lista) {
       (a.situacao === 'Pendente' ? '<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">' +
         (a.linkIndividual ? (a.celular ? '<button class="btn pequeno" data-whats="' + a.id + '">WhatsApp</button>' : '<button class="btn sec pequeno" data-copiar-ind="' + a.id + '">Copiar link</button>') : '') +
         '<button class="btn sec pequeno" data-assinar="' + a.id + '">Assinar aqui</button></div>' :
-        a.imagem ? '<a class="chip valido" target="_blank" rel="noopener" href="' + esc(a.imagem) + '">ver assinatura</a>' : '<span class="chip">' + esc(a.situacao) + '</span>') +
+        a.imagem ? '<button class="btn sec pequeno" data-conferir="' + esc(a.id) + '">Conferir</button>' : '<span class="chip">' + esc(a.situacao) + '</span>') +
       '</div></div>').join('')).join('');
 }
 $('tela-assinaturas').addEventListener('click', async ev => {

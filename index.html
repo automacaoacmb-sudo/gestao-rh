@@ -519,7 +519,20 @@ function criarPadAssinatura(caixa) {
   </section>
 
   <!-- FICHA DO FUNCIONÁRIO (tudo numa tela só) -->
-  <section class="tela escondido" id="tela-funcionario"><div id="fuConteudo"></div></section>
+  <section class="tela escondido" id="tela-funcionario"><div class="sub" id="fuAbas"><button data-aba="resumo" class="ativo">Resumo</button><button data-aba="tempo">Linha do tempo</button><button data-aba="docs">Documentos</button></div><div id="fuConteudo"></div></section>
+
+  <!-- FUNCIONÁRIOS (painel: ativos e inativos; abre a ficha com resumo, linha do tempo e documentos) -->
+  <section class="tela escondido" id="tela-funcionarios">
+    <div class="cartao">
+      <div class="linha" style="align-items:end">
+        <div><label>Situação</label><select id="flSit"><option value="ativos">Ativos</option><option value="inativos">Inativos</option><option value="todos">Todos</option></select></div>
+        <div><label>Local</label><select id="flLocal"></select></div>
+        <div><label>Buscar</label><input id="flBusca" placeholder="nome, CPF ou função"></div>
+      </div>
+      <div id="flTotal" style="color:var(--suave);font-size:12.5px;margin-top:8px"></div>
+      <div id="flLista" style="margin-top:6px"></div>
+    </div>
+  </section>
 
   <!-- ASSINATURAS (todas as pendências, de todos os módulos) -->
   <section class="tela escondido" id="tela-assinaturas">
@@ -980,6 +993,7 @@ const App = {
     App.desenharHome();
     if (App.atual === 'funcionario' && fuAtual) abrirFuncionario(fuAtual, true);
     desenharGerais();
+    if (App.atual === 'funcionarios') desenharFuncionarios();
     Object.values(App.modulos).forEach(m => m.aoMudarBase && m.aoMudarBase());
   },
 
@@ -1087,7 +1101,8 @@ const TELAS = {
   home: ['Painel administrativo', 'Visão geral', 'Acompanhamento das rotinas de RH e operação.'],
   gerais: ['Base do sistema', 'Cadastros gerais', 'Informações compartilhadas entre os módulos.'],
   pendencias: ['Controle', 'Pendências', 'O que falta nos funcionários — calculado sozinho, com a correção em um clique.'],
-  funcionario: ['Cadastros gerais', 'Ficha do funcionário', 'Dados, moradia, EPIs, itens e assinaturas numa tela só.'],
+  funcionario: ['Funcionários', 'Ficha do funcionário', 'Resumo, linha do tempo e documentos do funcionário.'],
+  funcionarios: ['Pessoas', 'Funcionários', 'Ativos e inativos; clique para ver o histórico completo e os documentos.'],
   assinaturas: ['Documentos', 'Assinaturas', 'Pendências por local de trabalho e links fixos de assinatura.'],
   usuarios: ['Administração', 'Usuários', 'Quem acessa o sistema e o que cada um pode fazer.'],
   modelos: ['Administração', 'Modelos de documentos', 'Versões dos textos usados nos lançamentos.'],
@@ -1113,7 +1128,7 @@ const Menu = {
   estrutura() {
     const B = App.base, temMod = id => B.modulos.some(m => m.id === id);
     const e = [{ sec: 'Principal' }, { alvo: 'home', ico: '⌂', rot: 'Visão geral' },
-      { alvo: 'pendencias', ico: '⚑', rot: 'Pendências', contador: (B.pendencias || {}).vermelhas || 0 }];
+      { alvo: 'pendencias', ico: '⚑', rot: 'Pendências', contador: (B.pendencias || {}).vermelhas || 0 }, { alvo: 'funcionarios', ico: '☺', rot: 'Funcionários' }];
     if (temMod('epi')) e.push({ grupo: 'epi', ico: '▣', rot: 'EPIs', itens: [['epi-inicio', 'Estoque'], ['epi-entrada', 'Entrada'], ['epi-transferir', 'Transferir'],
       ['epi-entregar', 'Entregar / devolver'], ['epi-historico', 'Histórico'], ['epi-fichas', 'Fichas de EPI'], ['epi-cadastros', 'Cadastros do EPI']] });
     if (temMod('dorm')) e.push({ grupo: 'dorm', ico: '▥', rot: 'Dormitórios', itens: [['dorm-painel', 'Painel de ocupação'], ['dorm-entrada', 'Entrada de morador'],
@@ -1138,7 +1153,7 @@ const Menu = {
   },
   /** Destaca o item da tela atual e abre o grupo dele. */
   marcar() {
-    const alvo = App.atual === 'gerais' ? 'gerais:' + gAtual : App.atual === 'funcionario' ? 'gerais:funcionarios' : App.atual;
+    const alvo = App.atual === 'gerais' ? 'gerais:' + gAtual : App.atual === 'funcionario' ? 'funcionarios' : App.atual;
     document.querySelectorAll('#menuLateral [data-alvo]').forEach(b => b.classList.toggle('ativo', b.dataset.alvo === alvo));
     document.querySelectorAll('#menuLateral .grupo').forEach(g => {
       const tem = !!g.querySelector('[data-alvo="' + alvo + '"]');
@@ -1160,6 +1175,7 @@ async function irPara(alvo) {
   if (alvo === 'home') return App.mostrar('home');
   if (alvo === 'assinaturas') return abrirAssinaturas();
   if (alvo === 'pendencias') return abrirPendencias();
+  if (alvo === 'funcionarios') return abrirFuncionarios();
   if (alvo === 'modelos') return abrirModelos();
   if (alvo === 'usuarios') return abrirUsuarios();
   if (alvo === 'novo-funcionario') { await irPara('gerais:funcionarios'); return formFunc({}); }
@@ -1297,8 +1313,11 @@ function baixarExcel(nome, cabecalho, linhas) {
 
 /* ===== Ficha do funcionário (tudo numa tela só) + checklist de desligamento ===== */
 let fuAtual = null, fuDados = null;
+let fuAba = 'resumo';
 async function abrirFuncionario(id, silencioso) {
+  if (fuAtual !== String(id)) fuAba = 'resumo';
   fuAtual = String(id);
+  document.querySelectorAll('#fuAbas button').forEach(b => b.classList.toggle('ativo', b.dataset.aba === fuAba));
   if (!silencioso) App.mostrar('funcionario');
   const f = App.base.funcionarios.find(x => String(x.id) === fuAtual);
   if (!f) return;
@@ -1311,6 +1330,8 @@ function desenharFuncionario() {
   const B = App.base, r = fuDados;
   const f = B.funcionarios.find(x => String(x.id) === fuAtual);
   if (!f || !r || r.funcId !== fuAtual) return;
+  if (fuAba === 'tempo') { $('fuConteudo').innerHTML = desenharLinhaTempo(f, r); return; }
+  if (fuAba === 'docs') { $('fuConteudo').innerHTML = desenharDocumentos(f, r); return; }
   const temEpi = !!r.epi, temDorm = !!r.dorm;
   const ocAtiva = temDorm ? r.dorm.ocupacoes.find(o => o.situacao === 'Ativa') : null;
   const pend = r.assinaturas.filter(a => a.situacao === 'Pendente');
@@ -1396,6 +1417,70 @@ function desenharFuncionario() {
     : '<div class="vazio">Nenhuma assinatura.</div>') + '</div>';
   $('fuConteudo').innerHTML = h;
 }
+$('fuAbas').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-aba]'); if (!b) return;
+  fuAba = b.dataset.aba;
+  document.querySelectorAll('#fuAbas button').forEach(x => x.classList.toggle('ativo', x === b));
+  desenharFuncionario();
+});
+const FU_CAT = { cadastro: ['♙', 'Cadastro'], epi: ['▣', 'EPI'], moradia: ['▥', 'Moradia'], assinatura: ['✍', 'Assinatura'], adesao: ['✎', 'Termo de adesão'],
+  treinamento: ['🎓', 'Treinamento'], recibo: ['🧾', 'Recibo'] };
+function cabecalhoFicha(f) {
+  return '<div class="cartao"><h2 style="margin:0">' + esc(f.nome) + ' ' + (f.status === 'Inativo' ? '<span class="chip">inativo</span>' : '<span class="chip valido">ativo</span>') + '</h2>' +
+    '<small style="color:var(--suave)">' + esc([f.funcao, App.nomeLocal(f.local), f.cpf].filter(Boolean).join(' · ')) + '</small></div>';
+}
+/** Linha do tempo: tudo o que aconteceu com o funcionário, do mais novo ao mais antigo, com filtro por tipo. */
+function desenharLinhaTempo(f, r) {
+  const L = r.linhaTempo || [];
+  const cats = Object.keys(FU_CAT).filter(c => L.some(e => e.cat === c));
+  return cabecalhoFicha(f) + '<div class="cartao"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><h2 style="margin:0">Linha do tempo</h2>' +
+    (cats.length > 1 ? '<select id="ltFiltro" style="max-width:220px"><option value="">Tudo (' + L.length + ')</option>' + cats.map(c => '<option value="' + c + '">' + FU_CAT[c][1] + ' (' + L.filter(e => e.cat === c).length + ')</option>').join('') + '</select>' : '') + '</div>' +
+    (L.length ? '<div id="ltLista" style="margin-top:8px">' + L.map(e => '<div class="lista-item" data-cat="' + e.cat + '" style="cursor:default"><div style="display:flex;gap:12px;min-width:0;flex:1">' +
+      '<span class="stat-icon" style="flex:none" title="' + esc((FU_CAT[e.cat] || ['', ''])[1]) + '">' + (FU_CAT[e.cat] || ['•'])[0] + '</span>' +
+      '<div style="min-width:0"><b>' + esc(e.titulo) + '</b><small>' + esc(e.data) + (e.detalhe ? ' · ' + esc(e.detalhe) : '') + '</small></div></div></div>').join('') + '</div>'
+      : '<div class="vazio">Nada registrado ainda.</div>') + '</div>';
+}
+/** Documentos: todos os arquivos do funcionário num lugar só (fichas, termos, comprovantes; depois certificados e recibos). */
+function desenharDocumentos(f, r) {
+  const D = r.documentos || [];
+  const grupos = Object.keys(FU_CAT).filter(c => D.some(d => d.cat === c));
+  return cabecalhoFicha(f) + (D.length ? grupos.map(c => '<div class="cartao"><h2>' + FU_CAT[c][0] + ' ' + esc(FU_CAT[c][1]) + '</h2>' +
+      D.filter(d => d.cat === c).map(d => '<div class="lista-item" style="cursor:default"><div style="min-width:0"><b>' + esc(d.nome) + '</b><small>' + esc(d.data) + (d.detalhe ? ' · ' + esc(d.detalhe) : '') + '</small></div>' +
+        '<div><a class="btn sec pequeno" target="_blank" rel="noopener" href="' + esc(d.url) + '">Abrir</a></div></div>').join('') + '</div>').join('')
+    : '<div class="cartao vazio">Nenhum documento ainda.</div>') +
+    '<div class="aviso neutro">Certificados de treinamento e recibos aparecem aqui quando esses módulos forem criados.</div>';
+}
+$('fuConteudo').addEventListener('change', ev => {
+  if (ev.target.id !== 'ltFiltro') return;
+  const c = ev.target.value;
+  document.querySelectorAll('#ltLista [data-cat]').forEach(x => x.classList.toggle('escondido', !!c && x.dataset.cat !== c));
+});
+
+/* ===== Funcionários: lista com ativos e inativos (abre a ficha) ===== */
+function abrirFuncionarios() {
+  App.mostrar('funcionarios');
+  const sel = $('flLocal'), atual = sel.value;
+  sel.innerHTML = '<option value="">Todos</option>' + App.base.locais.filter(l => l.ativo).map(l => '<option value="' + esc(l.id) + '">' + esc(l.nome) + '</option>').join('');
+  sel.value = atual;
+  desenharFuncionarios();
+}
+function desenharFuncionarios() {
+  const B = App.base, sit = $('flSit').value, loc = $('flLocal').value, busca = $('flBusca').value.trim().toLowerCase();
+  const A = B.ambientes;
+  const lista = B.funcionarios.filter(f => (sit === 'todos' || (sit === 'inativos') === (f.status === 'Inativo')) && (!loc || f.local === loc) &&
+    (!busca || (f.nome + ' ' + f.cpf + ' ' + (f.funcao || '')).toLowerCase().includes(busca))).sort((x, y) => x.nome.localeCompare(y.nome));
+  $('flTotal').textContent = lista.length + ' funcionário(s)';
+  $('flLista').innerHTML = lista.length ? lista.map(f => {
+    const o = A.ocupacoes.find(x => x.funcId === String(f.id));
+    return '<div class="lista-item" data-fid="' + esc(f.id) + '"><div style="min-width:0"><b>' + esc(f.nome) + '</b><small>' +
+      esc([f.funcao, App.nomeLocal(f.local), o ? descMoradia(o) : '', f.status === 'Inativo' && f.demissao ? 'demissão ' + dataBr(f.demissao) : f.admissao ? 'admissão ' + dataBr(f.admissao) : ''].filter(Boolean).join(' · ')) + '</small></div>' +
+      '<div>' + (f.status === 'Inativo' ? '<span class="chip">inativo</span> ' : '') + ((B.aDevolver || {})[String(f.id)] ? '<span class="chip vencendo">' + B.aDevolver[String(f.id)] + ' a devolver</span>' : '') + '</div></div>';
+  }).join('') : '<div class="vazio">Nenhum funcionário com esses filtros.</div>';
+}
+['flSit', 'flLocal'].forEach(id => { $(id).onchange = desenharFuncionarios; });
+$('flBusca').oninput = desenharFuncionarios;
+$('flLista').addEventListener('click', ev => { const c = ev.target.closest('[data-fid]'); if (c) abrirFuncionario(c.dataset.fid); });
+
 $('fuConteudo').addEventListener('click', async ev => {
   const f = App.base.funcionarios.find(x => String(x.id) === fuAtual), r = fuDados;
   const b = ev.target.closest('[data-fu]'), w = ev.target.closest('[data-fu-whats]'), as = ev.target.closest('[data-fu-assinar]');

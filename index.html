@@ -1461,8 +1461,8 @@ $('fuAbas').addEventListener('click', ev => {
   document.querySelectorAll('#fuAbas button').forEach(x => x.classList.toggle('ativo', x === b));
   desenharFuncionario();
 });
-const FU_CAT = { cadastro: ['♙', 'Cadastro'], epi: ['▣', 'EPI'], moradia: ['▥', 'Moradia'], assinatura: ['✍', 'Assinatura'], adesao: ['✎', 'Termo de adesão'],
-  treinamento: ['🎓', 'Treinamento'], recibo: ['🧾', 'Recibo'] };
+const FU_CAT = { cadastro: ['♙', 'Cadastro'], trabalhista: ['§', 'Contrato e trabalhista'], recibo: ['🧾', 'Recibos e holerites'], saude: ['✚', 'Saúde e segurança'],
+  treinamento: ['🎓', 'Treinamento'], epi: ['▣', 'EPI'], moradia: ['▥', 'Moradia'], assinatura: ['✍', 'Assinatura'], adesao: ['✎', 'Termo de adesão'] };
 function cabecalhoFicha(f) {
   return '<div class="cartao"><h2 style="margin:0">' + esc(f.nome) + ' ' + (f.status === 'Inativo' ? '<span class="chip">inativo</span>' : '<span class="chip valido">ativo</span>') + '</h2>' +
     '<small style="color:var(--suave)">' + esc([f.funcao, App.nomeLocal(f.local), f.cpf].filter(Boolean).join(' · ')) + '</small></div>';
@@ -1480,13 +1480,49 @@ function desenharLinhaTempo(f, r) {
 }
 /** Documentos: todos os arquivos do funcionário num lugar só (fichas, termos, comprovantes; depois certificados e recibos). */
 function desenharDocumentos(f, r) {
-  const D = r.documentos || [];
+  const B = App.base, D = r.documentos || [];
   const grupos = Object.keys(FU_CAT).filter(c => D.some(d => d.cat === c));
-  return cabecalhoFicha(f) + (D.length ? grupos.map(c => '<div class="cartao"><h2>' + FU_CAT[c][0] + ' ' + esc(FU_CAT[c][1]) + '</h2>' +
-      D.filter(d => d.cat === c).map(d => '<div class="lista-item" style="cursor:default"><div style="min-width:0"><b>' + esc(d.nome) + '</b><small>' + esc(d.data) + (d.detalhe ? ' · ' + esc(d.detalhe) : '') + '</small></div>' +
-        '<div><a class="btn sec pequeno" target="_blank" rel="noopener" href="' + esc(d.url) + '">Abrir</a></div></div>').join('') + '</div>').join('')
+  return cabecalhoFicha(f) +
+    (B.pode.cadastros ? '<div class="acoes" style="margin:0 0 12px"><button class="btn" data-doc-subir>+ Subir documento</button></div>' : '') +
+    (D.length ? grupos.map(c => '<div class="cartao"><h2>' + FU_CAT[c][0] + ' ' + esc(FU_CAT[c][1]) + '</h2>' +
+      D.filter(d => d.cat === c).map(d => '<div class="lista-item" style="cursor:default"><div style="min-width:0"><b>' + esc(d.nome) + '</b>' +
+        (d.sigiloso ? ' <span class="chip vencendo">sigiloso</span>' : '') + '<small>' + esc(d.data) + (d.detalhe ? ' · ' + esc(d.detalhe) : '') + '</small></div>' +
+        '<div style="display:flex;gap:6px"><a class="btn sec pequeno" target="_blank" rel="noopener" href="' + esc(d.url) + '">Abrir</a>' +
+        (d.digitalizado && B.pode.estornar ? '<button class="btn sec pequeno" data-doc-excluir="' + esc(d.id) + '">Excluir</button>' : '') + '</div></div>').join('') + '</div>').join('')
     : '<div class="cartao vazio">Nenhum documento ainda.</div>') +
-    '<div class="aviso neutro">Certificados de treinamento e recibos aparecem aqui quando esses módulos forem criados.</div>';
+    '<div class="aviso neutro">Papel digitalizado: guarde o original. Prefira PDF em 300 dpi (até 10 MB).</div>';
+}
+/** Subir documento digitalizado (papel) para o funcionário: tipo, data, competência, observação, sigiloso. */
+function formSubirDocumento(f) {
+  const B = App.base, tipos = B.tiposDocumento || [];
+  abrirDialogo('<h2>Subir documento — ' + esc(f.nome) + '</h2>' +
+    '<label>Tipo de documento</label><select id="sdTipo"><option value="">Escolha…</option>' + tipos.map(t => '<option>' + esc(t.tipo) + '</option>').join('') + '</select>' +
+    '<div class="linha"><div><label>Data do documento</label><input id="sdData" type="date" value="' + esc(B.hoje) + '"></div>' +
+    '<div id="sdCompBox" class="escondido"><label>Competência (mês/ano)</label><input id="sdComp" type="month"></div></div>' +
+    '<label>Observação (opcional)</label><input id="sdObs" maxlength="200">' +
+    (B.pode.sigilosos ? '<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="sdSig" style="width:auto"> Sigiloso (só quem tem a permissão vê)</label>' : '') +
+    '<label>Arquivo (PDF, JPG ou PNG — até 10 MB)</label><input id="sdArq" type="file" accept="application/pdf,image/jpeg,image/png">' +
+    '<div class="acoes"><button class="btn" id="sdEnviar">Enviar</button><button class="btn sec" type="button" data-fechar>Cancelar</button></div>');
+  $('sdTipo').onchange = () => {
+    const t = tipos.find(x => x.tipo === $('sdTipo').value) || {};
+    $('sdCompBox').classList.toggle('escondido', !t.competencia);
+    if ($('sdSig')) { $('sdSig').checked = !!t.sigiloso; $('sdSig').disabled = !!t.sigiloso; }
+  };
+  $('sdEnviar').onclick = async () => {
+    const t = tipos.find(x => x.tipo === $('sdTipo').value);
+    const arq = $('sdArq').files[0];
+    if (!t) return toast('Escolha o tipo do documento');
+    if (!$('sdData').value) return toast('Informe a data do documento');
+    if (t.competencia && !$('sdComp').value) return toast('Informe a competência');
+    if (!arq) return toast('Escolha o arquivo');
+    if (arq.size > 10 * 1024 * 1024) return toast('Arquivo maior que 10 MB');
+    const b64 = await new Promise((ok, erro) => { const l = new FileReader(); l.onload = () => ok(String(l.result).split(',')[1] || ''); l.onerror = erro; l.readAsDataURL(arq); });
+    await executar('documentoEnviar', [{ funcId: f.id, tipo: t.tipo, data: $('sdData').value, competencia: $('sdComp').value, obs: $('sdObs').value,
+      sigiloso: $('sdSig') ? $('sdSig').checked : false, nome: arq.name, mime: arq.type, b64: b64 }], 'Documento enviado');
+    fecharDialogo();
+    fuAba = 'docs';
+    abrirFuncionario(fuAtual, true);
+  };
 }
 /** Fichas são uma por ano: pergunta o ano (padrão = ano da entrega mais recente, ou o ano de hoje). */
 function perguntarAno(dataMaisRecente) {
@@ -1496,6 +1532,16 @@ function perguntarAno(dataMaisRecente) {
   if (!/^\d{4}$/.test(a.trim())) { toast('Ano inválido'); return ''; }
   return a.trim();
 }
+$('fuConteudo').addEventListener('click', async ev => {
+  const f = App.base.funcionarios.find(x => String(x.id) === fuAtual);
+  if (ev.target.closest('[data-doc-subir]')) return formSubirDocumento(f);
+  const ex = ev.target.closest('[data-doc-excluir]');
+  if (!ex) return;
+  const motivo = prompt('Tirar este documento da lista (o arquivo não é apagado).\nInforme o motivo:', 'Enviado errado');
+  if (!motivo) return;
+  await executar('documentoExcluir', [ex.dataset.docExcluir, motivo], 'Documento retirado da lista');
+  abrirFuncionario(fuAtual, true);
+});
 $('fuConteudo').addEventListener('change', ev => {
   if (ev.target.id !== 'ltFiltro') return;
   const c = ev.target.value;

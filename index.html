@@ -641,8 +641,9 @@ function criarPadAssinatura(caixa) {
 <section class="tela escondido" id="tela-epi-fichas">
   <div class="cartao">
     <h2>Fichas de EPI</h2>
-    <p style="color:var(--suave);font-size:14px;margin:0 0 8px">A ficha é atualizada sozinha alguns minutos depois de cada assinatura e fica na pasta do funcionário no Drive. Aqui você gera na hora.</p>
+    <p style="color:var(--suave);font-size:14px;margin:0 0 8px">Uma ficha por ano (entregas com data naquele ano). A ficha do ano é atualizada sozinha alguns minutos depois de cada assinatura e fica na pasta do funcionário / ano, no Drive. Aqui você gera na hora.</p>
     <div class="linha">
+      <div><label>Ano</label><select id="fiAno"></select></div>
       <div><label>Local</label><select id="fiLocal"></select></div>
       <div><label>Buscar funcionário</label><input id="fiBusca" placeholder="nome"></div>
     </div>
@@ -1401,7 +1402,7 @@ function desenharFuncionario() {
     '<div><h2 style="margin:0">' + esc(f.nome) + ' ' + (f.status === 'Inativo' ? '<span class="chip">inativo</span>' : '<span class="chip valido">ativo</span>') +
       (r.checklist && r.checklist.length ? ' <span class="chip vencendo">' + r.checklist.length + ' a devolver na demissão</span>' : '') + '</h2><small style="color:var(--suave)">' + esc(f.funcao || '') + '</small></div>' +
     '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sec pequeno" data-fu="editar">Editar cadastro</button>' +
-    (temEpi ? '<button class="btn sec pequeno" data-fu="ficha-epi">Gerar ficha de EPI</button>' : '') +
+    (temEpi ? '<button class="btn sec pequeno" data-fu="ficha-epi">Gerar ficha de EPI (por ano)</button>' : '') +
     (r.fichas.length ? '<a class="btn sec pequeno" target="_blank" rel="noopener" href="' + esc(r.fichas[0].url) + '">Última ficha (' + esc(r.fichas[0].em) + ')</a>' : '') + '</div></div>' +
     '<div class="linha3" style="margin-top:12px">' + dado('CPF', f.cpf) + dado('Celular', formatarCel(f.celular)) + dado('Admissão', dataBr(f.admissao)) +
     dado('Trabalha em', App.nomeLocal(f.local)) + dado('Registrado em', App.nomeLocal(f.registro || f.local)) + dado('Demissão', dataBr(f.demissao)) + '</div>' +
@@ -1438,7 +1439,7 @@ function desenharFuncionario() {
       (ocAtiva ? '<div class="lista-item" style="cursor:default"><div><b>' + esc(ocAtiva.moradia) + (ocAtiva.quarto ? ' · ' + esc(ocAtiva.quarto) + ' · vaga ' + ocAtiva.vaga : '') + '</b><small>' + esc(App.nomeLocal(ocAtiva.local)) + ' · desde ' + dataBr(ocAtiva.entrada) + '</small></div>' +
         '<div><button class="btn sec pequeno" data-fu="saida">Detalhes / saída</button></div></div>' : '<div class="vazio">Não mora na fazenda.</div>') +
       (itensAloj.length ? '<label>Itens com o funcionário</label>' + itensAloj.map(i => '<div>' + fmt(i.qtd) + ' × ' + esc(i.item) + '</div>').join('') : '') +
-      (r.dorm.temEntregas ? '<div class="acoes"><button class="btn sec pequeno" data-fu="ficha-itens">Gerar ficha de itens (PDF)</button>' +
+      (r.dorm.temEntregas ? '<div class="acoes"><button class="btn sec pequeno" data-fu="ficha-itens">Gerar ficha de itens (por ano)</button>' +
         (r.dorm.fichas.length ? '<a class="btn sec pequeno" target="_blank" rel="noopener" href="' + esc(r.dorm.fichas[0].url) + '">Última ficha de itens (' + esc(r.dorm.fichas[0].em) + ')</a>' : '') + '</div>' : '') +
       (r.dorm.ocupacoes.filter(o => o.situacao !== 'Ativa').length ? '<details style="margin-top:10px"><summary style="cursor:pointer;color:var(--brand);font-weight:650">Moradias anteriores</summary>' +
         r.dorm.ocupacoes.filter(o => o.situacao !== 'Ativa').map(o => '<div class="lista-item" style="cursor:default"><div>' + esc(o.moradia + (o.quarto ? ' · ' + o.quarto : '')) + '<small>' + dataBr(o.entrada) + ' → ' + dataBr(o.saida) + ' · ' + esc(App.nomeLocal(o.local)) + '</small></div></div>').join('') + '</details>' : '') + '</div>';
@@ -1487,6 +1488,14 @@ function desenharDocumentos(f, r) {
     : '<div class="cartao vazio">Nenhum documento ainda.</div>') +
     '<div class="aviso neutro">Certificados de treinamento e recibos aparecem aqui quando esses módulos forem criados.</div>';
 }
+/** Fichas são uma por ano: pergunta o ano (padrão = ano da entrega mais recente, ou o ano de hoje). */
+function perguntarAno(dataMaisRecente) {
+  const padrao = String(dataMaisRecente || '').slice(0, 4) || String(new Date().getFullYear());
+  const a = prompt('Gerar a ficha de qual ano?', padrao);
+  if (a === null) return '';
+  if (!/^\d{4}$/.test(a.trim())) { toast('Ano inválido'); return ''; }
+  return a.trim();
+}
 $('fuConteudo').addEventListener('change', ev => {
   if (ev.target.id !== 'ltFiltro') return;
   const c = ev.target.value;
@@ -1526,8 +1535,8 @@ $('fuConteudo').addEventListener('click', async ev => {
   if (!b) return;
   const acao = b.dataset.fu;
   if (acao === 'editar') formFunc(f);
-  if (acao === 'ficha-epi') { toast('Gerando a ficha… (leva alguns segundos)'); const x = await executar('epiGerarFicha', [f.id]); abrirDocumento(x.url); abrirFuncionario(fuAtual, true); }
-  if (acao === 'ficha-itens') { toast('Gerando a ficha de itens… (leva alguns segundos)'); const x = await executar('dormGerarFicha', [f.id]); abrirDocumento(x.url); abrirFuncionario(fuAtual, true); }
+  if (acao === 'ficha-epi') { const ano = perguntarAno((r.epi.historico.find(m => m.tipo === 'Entrega') || {}).data); if (!ano) return; toast('Gerando a ficha ' + ano + '… (leva alguns segundos)'); const x = await executar('epiGerarFicha', [f.id, ano]); abrirDocumento(x.url); abrirFuncionario(fuAtual, true); }
+  if (acao === 'ficha-itens') { const ano = perguntarAno(); if (!ano) return; toast('Gerando a ficha de itens ' + ano + '… (leva alguns segundos)'); const x = await executar('dormGerarFicha', [f.id, ano]); abrirDocumento(x.url); abrirFuncionario(fuAtual, true); }
   if (acao === 'devolver-epi') {
     const posse = r.epi.posse;
     const local = (posse[0] || {}).local || f.local;
@@ -2414,6 +2423,7 @@ function formLocal(l) {
   /* ---------- Fichas de EPI ---------- */
   function desenharFichas() {
     const B = App.base;
+    if (!$('fiAno').options.length) { const a = new Date().getFullYear(); $('fiAno').innerHTML = [0, 1, 2, 3, 4].map(i => '<option>' + (a - i) + '</option>').join(''); }
     if (!$('fiLocal').options.length) $('fiLocal').innerHTML = '<option value="">Todos os locais</option>' + B.locais.map(l => '<option value="' + l.id + '">' + esc(l.nome) + '</option>').join('');
     const loc = $('fiLocal').value, b = $('fiBusca').value.trim().toLowerCase();
     const lista = B.funcionarios.filter(f => (!loc || f.local === loc) && (!b || f.nome.toLowerCase().includes(b))).sort((x, y) => x.nome.localeCompare(y.nome));
@@ -2427,9 +2437,10 @@ function formLocal(l) {
     const b = ev.target.closest('[data-ficha]');
     if (!b) return;
     const f = App.base.funcionarios.find(x => String(x.id) === b.dataset.ficha);
-    toast('Gerando a ficha de ' + f.nome + '… (leva alguns segundos)');
-    const r = await executar('epiGerarFicha', [f.id]);
-    abrirDialogo('<h2>Ficha de EPI</h2><p>A ficha de <b>' + esc(f.nome) + '</b> foi gerada e salva na pasta do funcionário no Drive.</p>' +
+    const ano = $('fiAno').value;
+    toast('Gerando a ficha ' + ano + ' de ' + f.nome + '… (leva alguns segundos)');
+    const r = await executar('epiGerarFicha', [f.id, ano]);
+    abrirDialogo('<h2>Ficha de EPI ' + esc(ano) + '</h2><p>A ficha ' + esc(ano) + ' de <b>' + esc(f.nome) + '</b> foi gerada e salva na pasta do funcionário / ' + esc(ano) + ', no Drive.</p>' +
       '<div class="acoes"><a class="btn" target="_blank" rel="noopener" href="' + esc(r.url) + '">Abrir ficha (PDF)</a><button class="btn sec" data-fechar>Fechar</button></div>');
   });
 

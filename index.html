@@ -204,6 +204,7 @@
   .rapido span:last-child { color: var(--brand); }
   /* diálogo */
   dialog { border: 0; border-radius: 14px; padding: 0; width: min(600px, calc(100vw - 24px)); max-height: calc(100vh - 40px); box-shadow: 0 25px 80px rgba(0,0,0,.2); }
+  dialog.dlg-doc { width: min(980px, calc(100vw - 24px)); }
   dialog::backdrop { background: rgba(16,29,21,.48); backdrop-filter: blur(2px); }
   dialog .corpo { padding: 22px 24px; }
   dialog .corpo > h2:first-child { font-size: 17px; margin: 0 0 14px; padding-bottom: 12px; border-bottom: 1px solid var(--borda); }
@@ -951,6 +952,41 @@ function fecharDialogo() { $('dlg').close(); }
 const campo = (id, rot, val, extra) => '<label>' + rot + '</label><input id="' + id + '" value="' + esc(val) + '" ' + (extra || '') + '>';
 const botoes = '<div class="acoes"><button class="btn" id="fSalvar">Salvar</button><button class="btn sec" type="button" data-fechar>Cancelar</button></div>';
 $('dlg').addEventListener('click', ev => { if (ev.target.closest('[data-fechar]')) fecharDialogo(); });
+/* ===== Documentos: abrem PELO SISTEMA (arquivo privado no Drive; basta o login do sistema, sem conta Google) ===== */
+const ehArquivoDrive = u => /^https:\/\/(drive|docs)\.google\.com\/.*\/d\/[\w-]{10,}/.test(String(u || ''));
+let docBlobUrl = '';
+async function abrirDocumento(url) {
+  const id = (/\/d\/([\w-]+)/.exec(String(url || '')) || [])[1];
+  if (!id) return;
+  const x = await executar('documentoArquivo', [url]);
+  const bin = atob(x.b64), arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  if (docBlobUrl) URL.revokeObjectURL(docBlobUrl);
+  docBlobUrl = URL.createObjectURL(new Blob([arr], { type: x.tipo }));
+  const link = location.origin + location.pathname + location.search + '#doc=' + id;
+  abrirDialogo('<h2>' + esc(x.nome) + '</h2>' +
+    (/^image\//.test(x.tipo) ? '<img src="' + docBlobUrl + '" alt="' + esc(x.nome) + '" style="max-width:100%;border:1px solid var(--borda);border-radius:8px">'
+      : '<iframe src="' + docBlobUrl + '" title="' + esc(x.nome) + '" style="width:100%;height:68vh;border:1px solid var(--borda);border-radius:8px;background:#fff"></iframe>') +
+    '<div class="acoes"><a class="btn" href="' + docBlobUrl + '" target="_blank" rel="noopener">Abrir em nova aba</a>' +
+    '<button class="btn sec" type="button" data-doc-copiar="' + esc(link) + '">Copiar link</button><button class="btn sec" type="button" data-fechar>Fechar</button></div>' +
+    '<small style="color:var(--suave)">O link só abre para quem entra com usuário e senha do sistema.</small>');
+  $('dlg').classList.add('dlg-doc');
+}
+$('dlg').addEventListener('close', () => $('dlg').classList.remove('dlg-doc'));
+$('dlg').addEventListener('click', ev => {
+  const c = ev.target.closest('[data-doc-copiar]');
+  if (!c) return;
+  const t = c.dataset.docCopiar;
+  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Link copiado'), () => prompt('Copie o link:', t));
+});
+// Qualquer link para um arquivo do Drive dentro do sistema abre pelo sistema (não pede a conta Google).
+document.addEventListener('click', ev => {
+  const a = ev.target.closest && ev.target.closest('a[href]');
+  if (!a || !ehArquivoDrive(a.href)) return;
+  ev.preventDefault(); ev.stopPropagation();
+  abrirDocumento(a.href);
+}, true);
+
 function mostrarLista(titulo, linhas) {
   abrirDialogo('<h2>' + titulo + '</h2>' + (linhas.length ? linhas.map(l => '<div class="lista-item"><div>' + l + '</div></div>').join('') : '<div class="vazio">Nada aqui. 👍</div>') +
     '<div class="acoes"><button class="btn sec" data-fechar>Fechar</button></div>');
@@ -1176,6 +1212,7 @@ async function irPara(alvo) {
   if (alvo === 'assinaturas') return abrirAssinaturas();
   if (alvo === 'pendencias') return abrirPendencias();
   if (alvo === 'funcionarios') return abrirFuncionarios();
+  if (alvo.indexOf('doc=') === 0) return abrirDocumento('https://drive.google.com/file/d/' + alvo.slice(4) + '/view');
   if (alvo === 'modelos') return abrirModelos();
   if (alvo === 'usuarios') return abrirUsuarios();
   if (alvo === 'novo-funcionario') { await irPara('gerais:funcionarios'); return formFunc({}); }
@@ -1489,8 +1526,8 @@ $('fuConteudo').addEventListener('click', async ev => {
   if (!b) return;
   const acao = b.dataset.fu;
   if (acao === 'editar') formFunc(f);
-  if (acao === 'ficha-epi') { toast('Gerando a ficha… (leva alguns segundos)'); const x = await executar('epiGerarFicha', [f.id]); window.open(x.url, '_blank', 'noopener'); abrirFuncionario(fuAtual, true); }
-  if (acao === 'ficha-itens') { toast('Gerando a ficha de itens… (leva alguns segundos)'); const x = await executar('dormGerarFicha', [f.id]); window.open(x.url, '_blank', 'noopener'); abrirFuncionario(fuAtual, true); }
+  if (acao === 'ficha-epi') { toast('Gerando a ficha… (leva alguns segundos)'); const x = await executar('epiGerarFicha', [f.id]); abrirDocumento(x.url); abrirFuncionario(fuAtual, true); }
+  if (acao === 'ficha-itens') { toast('Gerando a ficha de itens… (leva alguns segundos)'); const x = await executar('dormGerarFicha', [f.id]); abrirDocumento(x.url); abrirFuncionario(fuAtual, true); }
   if (acao === 'devolver-epi') {
     const posse = r.epi.posse;
     const local = (posse[0] || {}).local || f.local;
@@ -1501,7 +1538,7 @@ $('fuConteudo').addEventListener('click', async ev => {
   if (acao === 'imprimir-checklist') imprimirChecklist(f, r.checklist);
   if (acao === 'ref-colher') colherReferencia(f);
   if (acao === 'ref-arquivar') arquivarTermo(r.referencia.ativa);
-  if (acao === 'ref-termo') { toast('Gerando o termo… (leva alguns segundos)'); const x = await executar('referenciaGerarTermo', [r.referencia.ativa.id]); window.open(x.url, '_blank', 'noopener'); abrirFuncionario(fuAtual, true); }
+  if (acao === 'ref-termo') { toast('Gerando o termo… (leva alguns segundos)'); const x = await executar('referenciaGerarTermo', [r.referencia.ativa.id]); abrirDocumento(x.url); abrirFuncionario(fuAtual, true); }
   if (acao === 'cancelar-pend') {
     const motivo = prompt('Cancelar as assinaturas pendentes de ' + f.nome + '.\nInforme o motivo:', 'Funcionário desligado');
     if (!motivo) return;
@@ -1539,7 +1576,7 @@ async function colherReferencia(f) {
     const x = await executar('referenciaColher', [f.id, imagens, Object.assign({ cpf4: cpf }, evidenciasAparelho()), { naoAssina: $('refNao').checked, motivo: motivo }],
       'Assinatura de referência registrada', ['resumo']);
     fecharDialogo();
-    if (x.termoUrl) window.open(x.termoUrl, '_blank', 'noopener');
+    if (x.termoUrl) abrirDocumento(x.termoUrl);
     abrirFuncionario(f.id, true);
   };
   const passo = () => { $('refPasso').textContent = 'Assinatura ' + (imagens.length + 1) + ' de 3'; $('refProx').textContent = imagens.length === 2 ? 'Concluir e gerar o termo' : 'Próxima'; pad = criarPadAssinatura($('refPad')); };

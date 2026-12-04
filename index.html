@@ -561,11 +561,10 @@ function criarPadAssinatura(caixa) {
   <button data-tela="entregar"><b>✋</b>Lançar</button>
   <button data-tela="inicio"><b>▣</b>Estoque</button>
   <button data-tela="historico"><b>☰</b>Histórico</button>
-  <button data-tela="cadastros"><b>✎</b>Cadastros</button>
 </nav>
 
 <section class="tela escondido" id="tela-epi-inicio">
-  <div class="epi-acoes"><span style="flex:1"></span><button class="btn pequeno" type="button" data-epi-ir="transferir">⇄ Transferir</button><button class="btn sec pequeno" type="button" data-epi-ir="entrada">⇩ Importar NF</button><button class="btn sec pequeno escondido epi-ajustar" type="button">± Ajustar inventário</button></div>
+  <div class="epi-acoes"><span style="flex:1"></span><button class="btn pequeno" type="button" data-epi-ir="transferir">⇄ Transferir</button><button class="btn sec pequeno" type="button" data-epi-ir="entrada">⇩ Importar NF</button><button class="btn sec pequeno escondido epi-ajustar" type="button">± Ajustar inventário</button><span style="width:1px;height:22px;background:var(--borda);margin:0 4px"></span><button class="btn sec pequeno" type="button" data-epi-ir="cadastros">⚙ Cadastros</button></div>
   <div class="resumo" id="epiResumo"></div>
   <div id="epiAgro1Aviso"></div>
   <div class="cartao">
@@ -580,7 +579,7 @@ function criarPadAssinatura(caixa) {
 </section>
 
 <section class="tela escondido" id="tela-epi-entrada">
-  <div class="epi-acoes"><button class="btn sec pequeno" type="button" data-epi-ir="inicio">✕ Fechar</button><span style="flex:1"></span><button class="btn pequeno" type="button" data-epi-ir="transferir">⇄ Transferir</button><button class="btn sec pequeno" type="button" data-epi-ir="entrada">⇩ Importar NF</button><button class="btn sec pequeno escondido epi-ajustar" type="button">± Ajustar inventário</button></div>
+  <div class="epi-acoes"><button class="btn sec pequeno" type="button" data-epi-ir="inicio">✕ Fechar</button><span style="flex:1"></span><button class="btn pequeno" type="button" data-epi-ir="transferir">⇄ Transferir</button><button class="btn sec pequeno" type="button" data-epi-ir="entrada">⇩ Importar NF</button><button class="btn sec pequeno escondido epi-ajustar" type="button">± Ajustar inventário</button><span style="width:1px;height:22px;background:var(--borda);margin:0 4px"></span><button class="btn sec pequeno" type="button" data-epi-ir="cadastros">⚙ Cadastros</button></div>
   <div class="cartao">
     <h2>Importar NF — entrada no escritório</h2>
     <p style="color:var(--suave);font-size:14px;margin:0 0 8px">Notas de compra do Agro1, XML da nota ou, se não tiver nenhum dos dois, preencha à mão.</p>
@@ -604,7 +603,7 @@ function criarPadAssinatura(caixa) {
 </section>
 
 <section class="tela escondido" id="tela-epi-transferir">
-  <div class="epi-acoes"><button class="btn sec pequeno" type="button" data-epi-ir="inicio">✕ Fechar</button><span style="flex:1"></span><button class="btn pequeno" type="button" data-epi-ir="transferir">⇄ Transferir</button><button class="btn sec pequeno" type="button" data-epi-ir="entrada">⇩ Importar NF</button><button class="btn sec pequeno escondido epi-ajustar" type="button">± Ajustar inventário</button></div>
+  <div class="epi-acoes"><button class="btn sec pequeno" type="button" data-epi-ir="inicio">✕ Fechar</button><span style="flex:1"></span><button class="btn pequeno" type="button" data-epi-ir="transferir">⇄ Transferir</button><button class="btn sec pequeno" type="button" data-epi-ir="entrada">⇩ Importar NF</button><button class="btn sec pequeno escondido epi-ajustar" type="button">± Ajustar inventário</button><span style="width:1px;height:22px;background:var(--borda);margin:0 4px"></span><button class="btn sec pequeno" type="button" data-epi-ir="cadastros">⚙ Cadastros</button></div>
   <div class="cartao">
     <h2>Transferir do escritório para a fazenda</h2>
     <div class="linha">
@@ -679,6 +678,7 @@ function criarPadAssinatura(caixa) {
 </section>
 
 <section class="tela escondido" id="tela-epi-cadastros">
+  <div class="epi-acoes"><button class="btn sec pequeno" type="button" data-epi-ir="inicio">✕ Fechar</button><span style="flex:1"></span><button class="btn pequeno" type="button" data-epi-ir="transferir">⇄ Transferir</button><button class="btn sec pequeno" type="button" data-epi-ir="entrada">⇩ Importar NF</button><button class="btn sec pequeno escondido epi-ajustar" type="button">± Ajustar inventário</button><span style="width:1px;height:22px;background:var(--borda);margin:0 4px"></span><button class="btn sec pequeno" type="button" data-epi-ir="cadastros">⚙ Cadastros</button></div>
   <div class="sub" id="epiSubCad">
     <button data-cad="epis" class="ativo">EPIs</button>
     <button data-cad="cas">CAs</button>
@@ -1202,7 +1202,7 @@ App.telaInicial = () => (App.base && !App.base.master ? 'pendencias' : 'home');
 $('voltar').onclick = () => irPara(App.telaInicial()); // os dados já chegam junto de cada gravação
 
 /* Telas que ficam "dentro" de outra (o menu marca a de fora). */
-const TELA_PAI = { 'epi-entrada': 'epi-inicio', 'epi-transferir': 'epi-inicio', 'epi-fichas': 'epi-historico' };
+const TELA_PAI = { 'epi-entrada': 'epi-inicio', 'epi-transferir': 'epi-inicio', 'epi-cadastros': 'epi-inicio', 'epi-fichas': 'epi-historico' };
 
 /* Título, subtítulo e "seção" de cada tela (cabeçalho da página e caminho no topo). */
 const TELAS = {
@@ -1222,7 +1222,7 @@ const TELAS = {
   'epi-entregar': ['EPIs', 'Lançar', 'Entrega ou devolução ao funcionário, com assinatura.'],
   'epi-historico': ['EPIs', 'Histórico e fichas', 'Todos os lançamentos, com estorno.'],
   'epi-fichas': ['EPIs', 'Histórico e fichas', 'Ficha de EPI de cada funcionário em PDF, por ano.'],
-  'epi-cadastros': ['EPIs', 'Cadastros do EPI', 'EPIs (um por tamanho) e CAs.'],
+  'epi-cadastros': ['EPIs', 'Estoque', 'Cadastros: EPIs (um por tamanho), CAs e kits por função.'],
   'dorm-painel': ['Dormitórios', 'Painel de ocupação', 'Casas e vagas dos alojamentos por fazenda.'],
   'trein-situacao': ['Treinamentos', 'Situação dos treinamentos', 'Quem está em dia, vencendo, vencido ou sem o obrigatório do cargo.'],
   'trein-catalogo': ['Treinamentos', 'Catálogo de treinamentos', 'Cursos de SST e a validade de cada um.'],
@@ -1240,8 +1240,7 @@ const Menu = {
     const B = App.base, temMod = id => B.modulos.some(m => m.id === id);
     const e = [{ sec: 'Principal' }, { alvo: 'home', ico: '⌂', rot: 'Visão geral' },
       { alvo: 'pendencias', ico: '⚑', rot: 'Pendências', contador: (B.pendencias || {}).vermelhas || 0 }, { alvo: 'funcionarios', ico: '☺', rot: 'Funcionários' }];
-    if (temMod('epi')) e.push({ grupo: 'epi', ico: '▣', rot: 'EPIs', itens: [['epi-entregar', 'Lançar'], ['epi-inicio', 'Estoque'], ['epi-historico', 'Histórico e fichas'],
-      ['epi-cadastros', 'Cadastros']] });
+    if (temMod('epi')) e.push({ grupo: 'epi', ico: '▣', rot: 'EPIs', itens: [['epi-entregar', 'Lançar'], ['epi-inicio', 'Estoque'], ['epi-historico', 'Histórico e fichas']] });
     if (temMod('dorm')) e.push({ grupo: 'dorm', ico: '▥', rot: 'Dormitórios', itens: [['dorm-painel', 'Painel de ocupação'], ['dorm-entrada', 'Entrada de morador'],
       ['dorm-itens', 'Entregar / devolver itens'], ['dorm-historico', 'Histórico'], ['dorm-cadastros', 'Itens do alojamento']] });
     if (temMod('trein')) e.push({ grupo: 'trein', ico: '🎓', rot: 'Treinamentos', itens: [['trein-situacao', 'Situação'], ['trein-catalogo', 'Catálogo'], ['trein-cargos', 'Obrigatórios por cargo']] });
@@ -1302,7 +1301,8 @@ async function irPara(alvo) {
   if (!App.modulos[mod]) return;
   await App.modulos[mod].abrir();
   const b = document.querySelector('nav[data-modulo="' + mod + '"] button[data-tela="' + tela + '"]');
-  if (b && App.atual !== alvo) b.click();
+  if (App.atual === alvo) return;
+  if (b) b.click(); else if (App.modulos[mod].ir) App.modulos[mod].ir(tela); // telas internas (ex.: Estoque > Importar NF)
 }
 
 $('menuLateral').addEventListener('click', ev => {
@@ -2203,6 +2203,7 @@ function formLocal(l) {
   const classeCa = s => ({ 'Vencido': 'vencido', 'Vencendo': 'vencendo', 'Sem validade': 'sem', 'Válido': 'valido' }[s] || '');
 
   App.modulos.epi = {
+    ir: t => ir(t),
     async abrir() {
       if (!E) aplicar(await executar('epiCarregar'));
       ir('entregar');

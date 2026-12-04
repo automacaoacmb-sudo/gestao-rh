@@ -909,11 +909,11 @@ function criarPadAssinatura(caixa) {
 
 <section class="tela escondido" id="tela-trein-laudos">
   <div class="epi-acoes"><span style="flex:1"></span><button class="btn pequeno" type="button" id="slNovo">+ Subir laudo</button></div>
+  <div class="resumo" id="slResumo"></div>
   <div class="cartao">
-    <div class="linha"><div><label>Fazenda</label><select id="slLocal"></select></div><div></div></div>
-    <p style="color:var(--suave);font-size:13px;margin:6px 0 0">Cada fazenda tem os seus laudos. Validade: <b id="slValidade">365</b> dias a partir da data de assinatura; aviso 60 dias antes.</p>
+    <div id="slGrade"></div>
+    <small style="color:var(--suave);display:block;margin-top:8px">Cada célula mostra o vencimento (mês/ano). Validade: <b id="slValidade">365</b> dias a partir da data de assinatura; amarelo = vence em até 60 dias. Clique numa célula para ver o laudo, o histórico ou subir um novo.</small>
   </div>
-  <div id="slGrade"></div>
 </section>
 
 </main>
@@ -3370,7 +3370,7 @@ function formLocal(l) {
   document.querySelectorAll('nav[data-modulo="trein"] button').forEach(b => b.onclick = () => ir(b.dataset.tela));
   document.addEventListener('click', ev => { const b = ev.target.closest('[data-tr-ir]'); if (b) ir(b.dataset.trIr); });
   function montarSelects() {
-    ['trLocal', 'svLocal', 'slLocal'].forEach(id => {
+    ['trLocal', 'svLocal'].forEach(id => {
       const v = $(id).value;
       $(id).innerHTML = '<option value="">Todas</option>' + App.base.locais.filter(l => l.ativo).map(l => '<option value="' + l.id + '">' + esc(l.nome) + '</option>').join('');
       $(id).value = v;
@@ -3528,39 +3528,63 @@ function formLocal(l) {
   }
 
   /* ---------- SST: laudos (cada fazenda tem os seus; 365 dias a partir da assinatura) ---------- */
-  const SL_CHIP = { vigente: ['valido', 'vigente'], vence: ['vencendo', 'vence em breve'], vencido: ['vencido', 'vencido'] };
-  $('slLocal').onchange = desenharLaudos;
+  /* Quadro único: linhas = fazendas, colunas = tipos; cada célula = cor + vencimento. Clicar abre o detalhe. */
+  let slFiltro = '';
+  const SL_CLS = { vigente: 'tr-ok', vence: 'tr-vence', vencido: 'tr-vencido', falta: 'tr-sem' };
+  const SL_ROT = { vigente: 'vigente', vence: 'vence em até 60 dias', vencido: 'vencido', falta: 'não cadastrado' };
+  const mesAno = s => (s ? s.slice(5, 7) + '/' + s.slice(0, 4) : '');
+  function slDados() {
+    const locais = App.base.locais.filter(l => l.ativo && (l.tipo === 'Fazenda' || T.sst.laudos.some(x => x.local === l.id)));
+    const tipos = T.sst.tiposLaudo.map(t => t.tipo).concat(T.sst.laudos.map(x => x.tipo).filter(t => !T.sst.tiposLaudo.some(y => y.tipo === t)))
+      .filter((t, i, a) => a.indexOf(t) === i);
+    const cel = (l, t) => { const x = T.sst.laudos.find(y => y.local === l && y.tipo === t); return { x: x, st: x ? x.status : 'falta' }; };
+    return { locais, tipos, cel };
+  }
   function desenharLaudos() {
     if (!T) return;
     $('slValidade').textContent = T.sst.validadeLaudo;
-    const loc = $('slLocal').value;
-    const locais = App.base.locais.filter(l => l.ativo && (!loc || l.id === loc) && (l.tipo === 'Fazenda' || T.sst.laudos.some(x => x.local === l.id)));
-    const tipos = T.sst.tiposLaudo.map(t => t.tipo).concat(T.sst.laudos.map(x => x.tipo).filter(t => !T.sst.tiposLaudo.some(y => y.tipo === t)))
-      .filter((t, i, a) => a.indexOf(t) === i);
-    $('slGrade').innerHTML = locais.map(l => '<div class="cartao"><h2>' + esc(l.nome) + '</h2>' + tipos.map(t => {
-      const x = T.sst.laudos.find(y => y.local === l.id && y.tipo === t), nome = (T.sst.tiposLaudo.find(y => y.tipo === t) || {}).nome || '';
-      if (!x) return '<div class="tr-curso"><div class="cab"><div><b>' + esc(t) + '</b> <span class="chip">não cadastrado</span><small style="display:block;color:var(--suave)">' + esc(nome) + '</small></div>' +
-        '<div><button class="btn sec pequeno" type="button" data-sl-novo="' + esc(l.id + '|' + t) + '">Subir</button></div></div></div>';
-      const at = x.registros[0], chip = SL_CHIP[x.status] || ['', x.status];
-      return '<div class="tr-curso"><div class="cab"><div><b>' + esc(t) + '</b> <span class="chip ' + chip[0] + '">' + chip[1] + '</span><small style="display:block;color:var(--suave)">' + esc(nome) +
-        ' · assinado em ' + dBr(at.assinatura) + ' · vence em ' + dBr(x.vencimento) + (at.responsavel ? ' · ' + esc(at.responsavel) : '') + '</small></div>' +
-        '<div style="display:flex;gap:6px;flex-wrap:wrap"><a class="btn sec pequeno" target="_blank" rel="noopener" href="' + esc(at.arquivo) + '">Laudo atual</a>' +
-        '<button class="btn sec pequeno" type="button" data-sl-novo="' + esc(l.id + '|' + t) + '">Subir novo</button></div></div>' +
-        '<details style="margin-top:6px"><summary style="cursor:pointer;color:var(--brand);font-weight:650;font-size:13px">Histórico (' + x.registros.length + ')</summary>' +
-        x.registros.map(r => '<div class="lista-item" style="cursor:default"><div style="min-width:0">Assinado em ' + dBr(r.assinatura) + '<small>' + esc([r.responsavel, r.obs, 'lançado ' + r.lancado].filter(Boolean).join(' · ')) + '</small></div>' +
-          '<div style="display:flex;gap:6px"><a class="btn sec pequeno" target="_blank" rel="noopener" href="' + esc(r.arquivo) + '">Abrir</a>' +
-          (App.base.pode.estornar ? '<button class="btn sec pequeno" type="button" data-sl-excluir="' + esc(r.id) + '">Excluir</button>' : '') + '</div></div>').join('') + '</details></div>';
-    }).join('') + '</div>').join('') || '<div class="cartao vazio">Nenhuma fazenda.</div>';
+    const { locais, tipos, cel } = slDados();
+    const conta = { vigente: 0, vence: 0, vencido: 0, falta: 0 };
+    locais.forEach(l => tipos.forEach(t => { conta[cel(l.id, t).st]++; }));
+    const stat = (k, rot) => '<div class="cartao stat" data-sl-filtro="' + k + '" style="cursor:pointer' + (slFiltro === k ? ';box-shadow:inset 0 0 0 2px var(--brand)' : '') + '"><div class="stat-top">' + rot +
+      '</div><b>' + conta[k] + '</b><small' + ((k === 'vencido' || k === 'vence') && conta[k] ? ' style="color:var(--alerta)"' : '') + '>' + (slFiltro === k ? 'mostrando só estes · clique para ver todos' : 'clique para filtrar') + '</small></div>';
+    $('slResumo').innerHTML = stat('vigente', 'Vigentes') + stat('vence', 'Vencem em até 60 dias') + stat('vencido', 'Vencidos') + stat('falta', 'Não cadastrados');
+    const linhas = locais.filter(l => !slFiltro || tipos.some(t => cel(l.id, t).st === slFiltro));
+    $('slGrade').innerHTML = !linhas.length ? '<div class="vazio">Nada com esse filtro.</div>' :
+      '<div class="rolar"><table class="tr-matriz"><thead><tr><th>Fazenda</th>' + tipos.map(t => '<th title="' + esc((T.sst.tiposLaudo.find(y => y.tipo === t) || {}).nome || t) + '">' + esc(t) + '</th>').join('') + '</tr></thead><tbody>' +
+      linhas.map(l => '<tr><td><b>' + esc(l.nome) + '</b></td>' + tipos.map(t => {
+        const c = cel(l.id, t), apaga = slFiltro && c.st !== slFiltro;
+        return '<td class="cel ' + SL_CLS[c.st] + '" data-sl="' + esc(l.id + '|' + t) + '" title="' + esc(t + ' — ' + SL_ROT[c.st]) + '"' + (apaga ? ' style="opacity:.25"' : '') + '>' +
+          (c.x ? mesAno(c.x.vencimento) : '—') + '</td>';
+      }).join('') + '</tr>').join('') + '</tbody></table></div>';
   }
-  $('slNovo').onclick = () => formLaudo($('slLocal').value, '');
-  $('slGrade').addEventListener('click', async ev => {
-    const n = ev.target.closest('[data-sl-novo]'), ex = ev.target.closest('[data-sl-excluir]');
-    if (n) { const p = n.dataset.slNovo.split('|'); return formLaudo(p[0], p[1]); }
-    if (ex) {
-      const motivo = prompt('Excluir este laudo (o arquivo não é apagado).\nInforme o motivo:', 'Enviado errado'); if (!motivo) return;
-      await executar('sstExcluirLaudo', [ex.dataset.slExcluir, motivo], 'Laudo excluído', ['trein', 'resumo']);
+  $('slResumo').addEventListener('click', ev => { const c = ev.target.closest('[data-sl-filtro]'); if (!c) return; slFiltro = slFiltro === c.dataset.slFiltro ? '' : c.dataset.slFiltro; desenharLaudos(); });
+  $('slNovo').onclick = () => formLaudo('', '');
+  $('slGrade').addEventListener('click', ev => { const c = ev.target.closest('[data-sl]'); if (c) { const p = c.dataset.sl.split('|'); detalheLaudo(p[0], p[1]); } });
+  /** Janela da célula: laudo atual, histórico e subir novo. */
+  function detalheLaudo(local, tipo) {
+    const x = T.sst.laudos.find(y => y.local === local && y.tipo === tipo), nome = (T.sst.tiposLaudo.find(y => y.tipo === tipo) || {}).nome || '';
+    const cab = '<h2>' + esc(tipo) + ' — ' + esc(App.nomeLocal(local)) + '</h2><p style="color:var(--suave);margin:-6px 0 10px">' + esc(nome) + '</p>';
+    if (!x) {
+      abrirDialogo(cab + '<div class="aviso">Ainda não cadastrado para esta fazenda.</div><div class="acoes"><button class="btn" type="button" id="dlSubir">Subir laudo</button><button class="btn sec" type="button" data-fechar>Fechar</button></div>');
+      $('dlSubir').onclick = () => formLaudo(local, tipo); return;
     }
-  });
+    const at = x.registros[0], ant = x.registros.slice(1);
+    abrirDialogo(cab +
+      '<div class="tr-curso"><div class="cab"><div><b>Laudo atual</b> <span class="chip ' + { vigente: 'valido', vence: 'vencendo', vencido: 'vencido' }[x.status] + '">' + SL_ROT[x.status] + '</span>' +
+        '<small style="display:block;color:var(--suave)">assinado em ' + dBr(at.assinatura) + ' · vence em ' + dBr(x.vencimento) + (at.responsavel ? ' · ' + esc(at.responsavel) : '') + (at.obs ? ' · ' + esc(at.obs) : '') + '</small></div>' +
+        '<div><a class="btn pequeno" target="_blank" rel="noopener" href="' + esc(at.arquivo) + '">Abrir laudo</a></div></div></div>' +
+      (ant.length ? '<h3>Versões anteriores</h3>' + ant.map(r => '<div class="lista-item" style="cursor:default"><div style="min-width:0">Assinado em ' + dBr(r.assinatura) +
+        '<small>' + esc([r.responsavel, r.obs, 'lançado ' + r.lancado].filter(Boolean).join(' · ')) + '</small></div><div><a class="btn sec pequeno" target="_blank" rel="noopener" href="' + esc(r.arquivo) + '">Abrir</a></div></div>').join('') : '') +
+      '<div class="acoes"><button class="btn" type="button" id="dlSubir">Subir novo</button>' +
+      (App.base.pode.estornar ? '<button class="btn sec" type="button" id="dlExcluir">Excluir o atual</button>' : '') + '<button class="btn sec" type="button" data-fechar>Fechar</button></div>');
+    $('dlSubir').onclick = () => formLaudo(local, tipo);
+    if ($('dlExcluir')) $('dlExcluir').onclick = async () => {
+      const motivo = prompt('Excluir o laudo atual (o arquivo não é apagado; a versão anterior volta a ser a atual).\nInforme o motivo:', 'Enviado errado'); if (!motivo) return;
+      await executar('sstExcluirLaudo', [at.id, motivo], 'Laudo excluído', ['trein', 'resumo']);
+      fecharDialogo();
+    };
+  }
   function formLaudo(local, tipo) {
     abrirDialogo('<h2>Subir laudo</h2>' +
       '<div class="linha"><div><label>Fazenda</label><select id="lfLocal"><option value="">Escolha…</option>' + fazOps(local) + '</select></div>' +

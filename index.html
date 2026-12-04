@@ -558,8 +558,8 @@ function criarPadAssinatura(caixa) {
   .epi-acoes .ativo { box-shadow: inset 0 0 0 2px var(--brand); }
 </style>
 <nav class="nav-modulo escondido" data-modulo="epi">
-  <button data-tela="inicio"><b>▣</b>Estoque</button>
   <button data-tela="entregar"><b>✋</b>Lançar</button>
+  <button data-tela="inicio"><b>▣</b>Estoque</button>
   <button data-tela="historico"><b>☰</b>Histórico</button>
   <button data-tela="cadastros"><b>✎</b>Cadastros</button>
 </nav>
@@ -1240,7 +1240,7 @@ const Menu = {
     const B = App.base, temMod = id => B.modulos.some(m => m.id === id);
     const e = [{ sec: 'Principal' }, { alvo: 'home', ico: '⌂', rot: 'Visão geral' },
       { alvo: 'pendencias', ico: '⚑', rot: 'Pendências', contador: (B.pendencias || {}).vermelhas || 0 }, { alvo: 'funcionarios', ico: '☺', rot: 'Funcionários' }];
-    if (temMod('epi')) e.push({ grupo: 'epi', ico: '▣', rot: 'EPIs', itens: [['epi-inicio', 'Estoque'], ['epi-entregar', 'Lançar'], ['epi-historico', 'Histórico e fichas'],
+    if (temMod('epi')) e.push({ grupo: 'epi', ico: '▣', rot: 'EPIs', itens: [['epi-entregar', 'Lançar'], ['epi-inicio', 'Estoque'], ['epi-historico', 'Histórico e fichas'],
       ['epi-cadastros', 'Cadastros']] });
     if (temMod('dorm')) e.push({ grupo: 'dorm', ico: '▥', rot: 'Dormitórios', itens: [['dorm-painel', 'Painel de ocupação'], ['dorm-entrada', 'Entrada de morador'],
       ['dorm-itens', 'Entregar / devolver itens'], ['dorm-historico', 'Histórico'], ['dorm-cadastros', 'Itens do alojamento']] });
@@ -2205,7 +2205,7 @@ function formLocal(l) {
   App.modulos.epi = {
     async abrir() {
       if (!E) aplicar(await executar('epiCarregar'));
-      ir('inicio');
+      ir('entregar');
     },
     aplicar: aplicar, // dados novos que chegam junto das gravações ou ao entrar
     /** Pendências: abre a entrega para o funcionário já com o kit da função ou o EPI da troca. */

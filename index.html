@@ -1256,11 +1256,11 @@ const Menu = {
   estrutura() {
     const B = App.base, temMod = id => B.modulos.some(m => m.id === id);
     const e = [{ alvo: 'home', ico: '⌂', rot: 'Visão geral' },
-      { alvo: 'pendencias', ico: '⚑', rot: 'Pendências', contador: (B.pendencias || {}).vermelhas || 0 }, { alvo: 'funcionarios', ico: '☺', rot: 'Funcionários' }];
+      { alvo: 'pendencias', ico: '⚑', rot: 'Pendências', contador: (B.pendencias || {}).vermelhas || 0 }, { alvo: 'assinaturas', ico: '✍', rot: 'Assinaturas', contador: B.assinaturasPendentes }];
     if (temMod('epi')) e.push({ grupo: 'epi', ico: '▣', rot: 'EPIs', itens: [['epi-entregar', 'Lançar'], ['epi-inicio', 'Estoque'], ['epi-historico', 'Histórico e fichas']] });
     if (temMod('dorm')) e.push({ grupo: 'dorm', ico: '▥', rot: 'Moradia', itens: [['dorm-entrada', 'Lançar'], ['dorm-painel', 'Ocupação'], ['dorm-historico', 'Histórico']] });
     if (temMod('trein')) e.push({ grupo: 'trein', ico: '🎓', rot: 'Treinamentos', itens: [['trein-situacao', 'Situação'], ['trein-catalogo', 'Catálogo'], ['trein-cargos', 'Obrigatórios por cargo']] });
-    e.push({ alvo: 'assinaturas', ico: '✍', rot: 'Assinaturas', contador: B.assinaturasPendentes });
+    e.push({ alvo: 'funcionarios', ico: '☺', rot: 'Funcionários' }); // base do arquivo; no dia a dia não precisa estar no topo
     // Configurações (mexe-se pouco): um grupo só, com o que o usuário pode ver
     const conf = [];
     if (B.pode.cadastros) conf.push(['gerais', 'Cadastros gerais']);

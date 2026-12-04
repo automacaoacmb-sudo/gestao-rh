@@ -862,6 +862,7 @@ function criarPadAssinatura(caixa) {
 
 <nav class="nav-modulo escondido" data-modulo="trein">
   <button data-tela="situacao"><b>🎓</b>Treinamentos</button>
+  <button data-tela="aso"><b>🩺</b>ASO</button>
   <button data-tela="visitas"><b>📅</b>Visitas</button>
   <button data-tela="laudos"><b>📄</b>Laudos</button>
 </nav>
@@ -929,6 +930,19 @@ function criarPadAssinatura(caixa) {
   <div class="cartao">
     <div id="slGrade"></div>
     <small style="color:var(--suave);display:block;margin-top:8px">Cada célula mostra o vencimento (mês/ano). Validade: <b id="slValidade">365</b> dias a partir da data de assinatura; amarelo = vence em até 60 dias. Clique numa célula para ver o laudo, o histórico ou subir um novo.</small>
+  </div>
+</section>
+
+<section class="tela escondido" id="tela-trein-aso">
+  <div class="epi-acoes"><span style="flex:1"></span><button class="btn pequeno" type="button" id="asGrupo" disabled>Lançar exame dos marcados</button></div>
+  <div class="resumo" id="asResumo"></div>
+  <div class="cartao">
+    <div class="linha" style="align-items:end">
+      <div><label>Fazenda</label><select id="asLocal"></select></div>
+      <div><label>Buscar</label><input id="asBusca" placeholder="nome do funcionário"></div>
+    </div>
+    <div class="rolar" style="margin-top:8px"><table id="asTabela"></table></div>
+    <small style="color:var(--suave);display:block;margin-top:6px">Marque quem fez o exame no mesmo dia e clique em "Lançar exame dos marcados". O PDF de cada um é anexado depois, na linha dele, quando a clínica mandar. Validade de <b id="asValidade">365</b> dias; aviso 30 dias antes.</small>
   </div>
 </section>
 
@@ -1347,6 +1361,7 @@ const TELAS = {
   'trein-situacao': ['SST', 'Treinamentos', 'Quem está em dia, vencendo, vencido ou sem o obrigatório do cargo.'],
   'trein-catalogo': ['SST', 'Treinamentos', 'Catálogo de treinamentos: cursos e a validade de cada um.'],
   'trein-cargos': ['SST', 'Treinamentos', 'Treinamentos obrigatórios de cada cargo.'],
+  'trein-aso': ['SST', 'ASO periódico', 'Exame periódico de cada funcionário: lance em grupo e anexe o PDF de cada um depois.'],
   'trein-visitas': ['SST', 'Visitas técnicas', 'Agenda do técnico nas fazendas, com o relatório de cada visita.'],
   'trein-laudos': ['SST', 'Laudos', 'PGRTR, LTCAT, PCMSO, LI e LP de cada fazenda, com validade.'],
   'dorm-entrada': ['Moradia', 'Lançar', 'Entrada de morador: casa ou vaga de alojamento, com termo para assinatura.'],
@@ -1365,7 +1380,7 @@ const Menu = {
       { alvo: 'pendencias', ico: '⚑', rot: 'Pendências', contador: (B.pendencias || {}).vermelhas || 0 }, { alvo: 'assinaturas', ico: '✍', rot: 'Assinaturas', contador: B.assinaturasPendentes }];
     if (temMod('epi')) e.push({ grupo: 'epi', ico: '▣', rot: 'EPIs', itens: [['epi-entregar', 'Lançar'], ['epi-inicio', 'Estoque'], ['epi-historico', 'Histórico e fichas']] });
     if (temMod('dorm')) e.push({ grupo: 'dorm', ico: '▥', rot: 'Moradia', itens: [['dorm-entrada', 'Lançar'], ['dorm-painel', 'Ocupação'], ['dorm-historico', 'Histórico']] });
-    if (temMod('trein')) e.push({ grupo: 'trein', ico: '🦺', rot: 'SST', itens: [['trein-situacao', 'Treinamentos'], ['trein-visitas', 'Visitas técnicas'], ['trein-laudos', 'Laudos']] });
+    if (temMod('trein')) e.push({ grupo: 'trein', ico: '🦺', rot: 'SST', itens: [['trein-situacao', 'Treinamentos'], ['trein-aso', 'ASO periódico'], ['trein-visitas', 'Visitas técnicas'], ['trein-laudos', 'Laudos']] });
     e.push({ alvo: 'funcionarios', ico: '☺', rot: 'Funcionários' }); // base do arquivo; no dia a dia não precisa estar no topo
     // Configurações (mexe-se pouco): um grupo só, com o que o usuário pode ver
     const conf = [];
@@ -1468,7 +1483,7 @@ function linhaPendencia(p, naFicha) {
   const acoes = { kit: b('kit', 'Entregar kit'), troca: b('troca', 'Entregar'), desligado: naFicha ? '' : b('ficha', 'Abrir ficha'), assinatura: naFicha ? '' : b('ficha', 'Abrir ficha'),
     moradia: b('alocar', 'Alocar') + b('fora', 'Mora fora', true), celular: b('editar', 'Cadastrar celular'), admissao: b('editar', 'Completar cadastro'), funcaoSemKit: b('kit-def', 'Definir kit'),
     adesao: b('ref', 'Colher'), adesaoPapel: naFicha ? '' : b('ficha', 'Abrir ficha'),
-    trein: b('trein', 'Registrar'), sstVisita: b('sstVisita', 'Abrir visita'), sstAcao: b('sstAcao', 'Abrir ação'), sstLaudo: b('sstLaudo', 'Subir laudo'),
+    trein: b('trein', 'Registrar'), sstVisita: b('sstVisita', 'Abrir visita'), sstAcao: b('sstAcao', 'Abrir ação'), asoSemData: b('asoSemData', 'Ver lista'), sstLaudo: b('sstLaudo', 'Subir laudo'),
     agro1: (String(p.opcoes || '').indexOf('ativo') >= 0 ? b('agro1-Ativo', 'Está ativo') : '') + (String(p.opcoes || '').indexOf('inativo') >= 0 ? b('agro1-Inativo', 'Está inativo', true) : '') +
       b('agro1-Ignorar', 'Ignorar', true) }[p.tipo] || '';
   return '<div class="lista-item" style="cursor:default"><div style="flex:1;min-width:0">' + (p.nivel === 'vermelho' ? '🔴 ' : '🟡 ') + '<b>' + esc(p.titulo) + '</b>' +
@@ -1512,6 +1527,7 @@ document.addEventListener('click', async ev => {
   const acao = b.dataset.pe;
   if (acao === 'trein') return abrirFichaTreinamentos(p.funcId);
   if (acao === 'sstVisita') { await irPara('trein-visitas'); return App.modulos.trein.abrirVisita(p.ref); }
+  if (acao === 'asoSemData') { await irPara('trein-aso'); $('asLocal').value = p.local || ''; $('asLocal').dispatchEvent(new Event('change')); return; }
   if (acao === 'sstAcao') { await irPara('trein-visitas'); return App.modulos.trein.abrirAcao(p.ref); }
   if (acao === 'sstLaudo') { await irPara('trein-laudos'); const x = String(p.ref).split('|'); return App.modulos.trein.novoLaudo(x[0], x[1]); }
   if (acao.indexOf('agro1-') === 0) {
@@ -3379,17 +3395,19 @@ function formLocal(l) {
     montarSelects();
     desenharSituacao(); desenharCatalogo(); desenharCargos();
     if (App.atual === 'trein-visitas') desenharVisitas();
+    if (App.atual === 'trein-aso') desenharAso();
     if (App.atual === 'trein-laudos') desenharLaudos();
   }
   function ir(tela) {
     App.mostrar('trein-' + tela, 'SST');
     if (tela === 'visitas') desenharVisitas();
+    if (tela === 'aso') desenharAso();
     if (tela === 'laudos') desenharLaudos();
   }
   document.querySelectorAll('nav[data-modulo="trein"] button').forEach(b => b.onclick = () => ir(b.dataset.tela));
   document.addEventListener('click', ev => { const b = ev.target.closest('[data-tr-ir]'); if (b) ir(b.dataset.trIr); });
   function montarSelects() {
-    ['trLocal', 'svLocal'].forEach(id => {
+    ['trLocal', 'svLocal', 'asLocal'].forEach(id => {
       const v = $(id).value;
       $(id).innerHTML = '<option value="">Todas</option>' + App.base.locais.filter(l => l.ativo).map(l => '<option value="' + l.id + '">' + esc(l.nome) + '</option>').join('');
       $(id).value = v;
@@ -3403,7 +3421,7 @@ function formLocal(l) {
     const loc = $('trLocal').value, fil = $('trFiltro').value, b = $('trBusca').value.trim().toLowerCase();
     const porFunc = {};
     T.situacao.forEach(s => { (porFunc[s.funcId] = porFunc[s.funcId] || {})[s.codigo] = s; });
-    const cursos = T.catalogo.filter(c => c.ativo && T.situacao.some(s => s.codigo === c.codigo));
+    const cursos = T.catalogo.filter(c => c.ativo && !/^ASO/.test(c.codigo) && T.situacao.some(s => s.codigo === c.codigo));
     const funcs = App.base.funcionarios.filter(f => f.status !== 'Inativo' && (!loc || f.local === loc) && (!b || f.nome.toLowerCase().includes(b)))
       .filter(f => !fil || Object.values(porFunc[String(f.id)] || {}).some(s => ['vencido', 'pendente', 'vence'].indexOf(s.status) >= 0))
       .sort((x, y) => x.nome.localeCompare(y.nome));
@@ -3701,6 +3719,80 @@ function formLocal(l) {
       fecharDialogo();
     };
   }
+
+  /* ---------- ASO periódico: lista por fazenda, lançamento em grupo, PDF individual depois ---------- */
+  const AS_COD = 'ASO-PER';
+  let asFiltro = '';
+  const asMarcados = new Set();
+  const AS_ROT = { vencido: 'vencido', vence: 'vence em até 30 dias', 'em dia': 'em dia', pendente: 'sem data', 'sem validade': 'em dia' };
+  const AS_CLS = { vencido: 'tr-vencido', vence: 'tr-vence', 'em dia': 'tr-ok', pendente: 'tr-pendente', 'sem validade': 'tr-ok' };
+  ['asLocal'].forEach(id => { $(id).onchange = desenharAso; });
+  $('asBusca').oninput = desenharAso;
+  function asLinhas() {
+    const loc = $('asLocal').value, b = $('asBusca').value.trim().toLowerCase();
+    const sit = {}; T.situacao.filter(s => s.codigo === AS_COD).forEach(s => { sit[s.funcId] = s; });
+    return App.base.funcionarios.filter(f => f.status !== 'Inativo' && (!loc || f.local === loc) && (!b || f.nome.toLowerCase().includes(b)))
+      .map(f => ({ f: f, s: sit[String(f.id)] || { status: 'pendente' } }))
+      .sort((x, y) => ['vencido', 'vence', 'pendente', 'em dia', 'sem validade'].indexOf(x.s.status) - ['vencido', 'vence', 'pendente', 'em dia', 'sem validade'].indexOf(y.s.status) ||
+        String(x.s.vencimento || '').localeCompare(String(y.s.vencimento || '')) || x.f.nome.localeCompare(y.f.nome));
+  }
+  function desenharAso() {
+    if (!T) return;
+    const c = T.catalogo.find(x => x.codigo === AS_COD); $('asValidade').textContent = c && c.validade ? c.validade : '—';
+    const todas = asLinhas(), conta = { vencido: 0, vence: 0, pendente: 0, 'em dia': 0 };
+    todas.forEach(r => { conta[r.s.status === 'sem validade' ? 'em dia' : r.s.status]++; });
+    const stat = (k, rot) => '<div class="cartao stat" data-as-filtro="' + k + '" style="cursor:pointer' + (asFiltro === k ? ';box-shadow:inset 0 0 0 2px var(--brand)' : '') + '"><div class="stat-top">' + rot + '</div><b>' + conta[k] +
+      '</b><small' + ((k === 'vencido' || k === 'vence') && conta[k] ? ' style="color:var(--alerta)"' : '') + '>' + (asFiltro === k ? 'mostrando só estes · clique para ver todos' : 'clique para filtrar') + '</small></div>';
+    $('asResumo').innerHTML = stat('vencido', 'Vencidos') + stat('vence', 'Vencem em até 30 dias') + stat('pendente', 'Sem data') + stat('em dia', 'Em dia');
+    const L = todas.filter(r => !asFiltro || (asFiltro === 'em dia' ? ['em dia', 'sem validade'].indexOf(r.s.status) >= 0 : r.s.status === asFiltro));
+    $('asTabela').innerHTML = '<thead><tr><th style="width:28px"><input type="checkbox" id="asTodos" style="width:auto" title="Marcar todos da lista"></th><th>Funcionário</th><th>Fazenda</th><th>Último exame</th><th>Vence em</th><th>Situação</th><th>PDF</th></tr></thead><tbody>' +
+      (L.length ? L.map(r => '<tr><td><input type="checkbox" data-as-marca="' + esc(r.f.id) + '" style="width:auto"' + (asMarcados.has(String(r.f.id)) ? ' checked' : '') + '></td>' +
+        '<td><a href="#" data-as-func="' + esc(r.f.id) + '">' + esc(r.f.nome) + '</a><small style="display:block;color:var(--suave)">' + esc(r.f.funcao || '') + '</small></td>' +
+        '<td>' + esc(App.nomeLocal(r.f.local)) + '</td><td>' + (r.s.conclusao ? dBr(r.s.conclusao) + (r.s.clinica ? '<small style="display:block;color:var(--suave)">' + esc(r.s.clinica) + '</small>' : '') : '—') + '</td>' +
+        '<td>' + (r.s.vencimento ? dBr(r.s.vencimento) : '—') + '</td><td class="cel ' + AS_CLS[r.s.status] + '">' + AS_ROT[r.s.status] + '</td>' +
+        '<td>' + (!r.s.regId ? '—' : r.s.certificado ? '<a class="btn sec pequeno" target="_blank" rel="noopener" href="' + esc(r.s.certificado) + '">Abrir</a>' :
+          '<button class="btn sec pequeno" type="button" data-as-pdf="' + esc(r.s.regId) + '">Anexar PDF</button>') + '</td></tr>').join('')
+      : '<tr><td colspan="7" class="vazio">Ninguém com esse filtro.</td></tr>') + '</tbody>';
+    asAtualizarBotao();
+  }
+  function asAtualizarBotao() {
+    $('asGrupo').disabled = !asMarcados.size;
+    $('asGrupo').textContent = asMarcados.size ? 'Lançar exame dos marcados (' + asMarcados.size + ')' : 'Lançar exame dos marcados';
+  }
+  $('asResumo').addEventListener('click', ev => { const c = ev.target.closest('[data-as-filtro]'); if (!c) return; asFiltro = asFiltro === c.dataset.asFiltro ? '' : c.dataset.asFiltro; desenharAso(); });
+  $('asTabela').addEventListener('change', ev => {
+    if (ev.target.id === 'asTodos') { document.querySelectorAll('#asTabela [data-as-marca]').forEach(x => { x.checked = ev.target.checked; if (x.checked) asMarcados.add(x.dataset.asMarca); else asMarcados.delete(x.dataset.asMarca); }); return asAtualizarBotao(); }
+    const m = ev.target.closest('[data-as-marca]'); if (!m) return;
+    if (m.checked) asMarcados.add(m.dataset.asMarca); else asMarcados.delete(m.dataset.asMarca);
+    asAtualizarBotao();
+  });
+  $('asTabela').addEventListener('click', ev => {
+    const fn = ev.target.closest('[data-as-func]'); if (fn) { ev.preventDefault(); return abrirFichaTreinamentos(fn.dataset.asFunc); }
+    const p = ev.target.closest('[data-as-pdf]'); if (!p) return;
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/pdf,image/jpeg,image/png';
+    inp.onchange = async () => {
+      let arquivo; try { arquivo = await arquivoDe2(inp.files[0]); } catch (e) { return; }
+      if (!arquivo) return;
+      await executar('treinAnexarCertificado', [p.dataset.asPdf, arquivo], 'PDF do ASO anexado', ['trein']);
+    };
+    inp.click();
+  });
+  async function arquivoDe2(a) {
+    if (!a) return null;
+    if (a.size > 10 * 1024 * 1024) { toast('Arquivo maior que 10 MB'); throw new Error('grande'); }
+    return { nome: a.name, mime: a.type, b64: await lerArq(a) };
+  }
+  $('asGrupo').onclick = () => {
+    const ids = Array.from(asMarcados), nomes = ids.map(id => (App.base.funcionarios.find(f => String(f.id) === id) || {}).nome).filter(Boolean);
+    abrirDialogo('<h2>Lançar ASO periódico — ' + ids.length + ' funcionário(s)</h2>' +
+      '<div class="aviso neutro" style="max-height:120px;overflow:auto">' + nomes.map(esc).join(', ') + '</div>' +
+      '<div class="linha"><div><label>Data do exame</label><input type="date" id="agData" value="' + esc(App.base.hoje) + '"></div><div>' + campo('agClin', 'Clínica', '') + '</div></div>' +
+      '<small style="color:var(--suave)">O PDF de cada um você anexa depois, na linha do funcionário.</small>' + botoes);
+    $('fSalvar').onclick = async () => {
+      const n = await executar('treinRegistrarLote', [{ funcIds: ids, codigo: AS_COD, conclusao: $('agData').value, clinica: $('agClin').value }], '', ['trein', 'resumo']);
+      asMarcados.clear(); fecharDialogo(); desenharAso(); toast(n + ' exame(s) lançado(s)');
+    };
+  };
 })();
 </script>
 

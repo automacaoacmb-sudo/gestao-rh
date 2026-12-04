@@ -115,6 +115,13 @@
   .top-pill { background: var(--brand-soft); color: var(--brand); padding: 6px 10px; border-radius: 7px; font-size: 12px; font-weight: 600; white-space: nowrap; }
   .icon-btn { border: 1px solid var(--borda); background: #fff; border-radius: 8px; width: 36px; height: 36px; color: var(--suave); font-size: 16px; flex: none; }
   #menuCel { display: none; }
+  .busca-func { position: relative; width: min(320px, 34vw); flex: none; }
+  .busca-func input { height: 36px; margin: 0; padding: 0 12px; border-radius: 8px; font-size: 13px; background: #f7f9f8; }
+  .bf-lista { position: absolute; top: 42px; left: 0; right: 0; background: #fff; border: 1px solid var(--borda); border-radius: 10px; box-shadow: var(--sombra); max-height: 360px; overflow: auto; z-index: 40; min-width: 260px; }
+  .bf-lista button { display: block; width: 100%; text-align: left; border: 0; background: #fff; padding: 8px 12px; font: inherit; font-size: 13px; cursor: pointer; border-bottom: 1px solid #f0f2f1; }
+  .bf-lista button small { display: block; color: var(--suave); font-size: 11.5px; }
+  .bf-lista button.foco, .bf-lista button:hover { background: var(--brand-soft); }
+  .bf-lista .vazio { padding: 10px 12px; font-size: 13px; }
   main { max-width: 1400px; margin: 0 auto; padding: 26px 30px 48px; }
   .page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 18px; margin-bottom: 20px; }
   .eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--suave); font-weight: 700; }
@@ -224,6 +231,8 @@
 
   /* ----- Celular ----- */
   @media (max-width: 760px) {
+    .crumb { display: none; }
+    .busca-func { flex: 1; width: auto; }
     .sidebar { transform: translateX(-100%); transition: transform .2s; width: min(84vw, 300px) !important; box-shadow: 0 0 40px rgba(0,0,0,.25); }
     body.menu-aberto .sidebar { transform: none; }
     body.menu-aberto::after { content: ''; position: fixed; inset: 0; background: rgba(16,29,21,.45); z-index: 35; }
@@ -423,6 +432,7 @@ function criarPadAssinatura(caixa) {
   <button class="icon-btn" id="menuCel" title="Menu">☰</button>
   <button class="icon-btn escondido" id="voltar" title="Voltar">‹</button>
   <div class="crumb" id="crumb"></div>
+  <div class="busca-func escondido" id="buscaFunc"><input id="bfInput" type="search" placeholder="Buscar funcionário…" autocomplete="off" title="Buscar funcionário (Ctrl+K)"><div class="bf-lista escondido" id="bfLista"></div></div>
   <span class="top-pill" id="usuario"></span>
   <button class="icon-btn escondido" id="menuConta" title="Minha conta">⋯</button>
 </header>
@@ -1103,6 +1113,7 @@ const App = {
     $('sidePerfil').textContent = App.base.master ? 'Administrador (master)' : 'Operador · ' + App.base.usuario;
     $('avatar').textContent = App.base.nome.split(' ').filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
     $('menuConta').classList.remove('escondido');
+    $('buscaFunc').classList.remove('escondido');
     Menu.desenhar();
     App.desenharHome();
     if (App.atual === 'funcionario' && fuAtual) abrirFuncionario(fuAtual, true);
@@ -1219,6 +1230,42 @@ $('voltar').onclick = () => irPara(App.telaInicial()); // os dados já chegam ju
 /* Telas que ficam "dentro" de outra (o menu marca a de fora). */
 const TELA_PAI = { 'epi-entrada': 'epi-inicio', 'epi-transferir': 'epi-inicio', 'epi-cadastros': 'epi-inicio', 'epi-fichas': 'epi-historico',
   'dorm-saida': 'dorm-entrada', 'dorm-itens': 'dorm-entrada', 'dorm-cadastros': 'dorm-painel' };
+
+/* ===== Busca rápida de funcionário (topo da tela; Ctrl+K) ===== */
+const BuscaFunc = {
+  sel: 0, res: [],
+  norm: t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(),
+  buscar() {
+    const q = BuscaFunc.norm($('bfInput').value.trim()), dig = q.replace(/\D/g, '');
+    if (!q || !App.base) { BuscaFunc.fechar(); return; }
+    BuscaFunc.res = App.base.funcionarios.filter(f => BuscaFunc.norm(f.nome + ' ' + (f.funcao || '')).includes(q) || (dig.length >= 3 && String(f.cpf || '').replace(/\D/g, '').includes(dig)))
+      .sort((a, b) => (a.status === 'Inativo') - (b.status === 'Inativo') || a.nome.localeCompare(b.nome)).slice(0, 10);
+    BuscaFunc.sel = 0; BuscaFunc.desenhar();
+  },
+  desenhar() {
+    const L = BuscaFunc.res;
+    $('bfLista').innerHTML = L.length ? L.map((f, i) => '<button type="button" data-bf="' + esc(f.id) + '"' + (i === BuscaFunc.sel ? ' class="foco"' : '') + '><b>' + esc(f.nome) + '</b>' +
+      (f.status === 'Inativo' ? ' <span class="chip">inativo</span>' : '') + '<small>' + esc([f.funcao, App.nomeLocal(f.local)].filter(Boolean).join(' · ')) + '</small></button>').join('')
+      : '<div class="vazio">Nenhum funcionário encontrado.</div>';
+    $('bfLista').classList.remove('escondido');
+  },
+  abrir(id) { BuscaFunc.fechar(); $('bfInput').value = ''; $('bfInput').blur(); document.body.classList.remove('menu-aberto'); abrirFuncionario(id); },
+  fechar() { $('bfLista').classList.add('escondido'); }
+};
+$('bfInput').addEventListener('input', BuscaFunc.buscar);
+$('bfInput').addEventListener('keydown', ev => {
+  const n = BuscaFunc.res.length;
+  if (ev.key === 'ArrowDown' && n) { ev.preventDefault(); BuscaFunc.sel = (BuscaFunc.sel + 1) % n; BuscaFunc.desenhar(); }
+  else if (ev.key === 'ArrowUp' && n) { ev.preventDefault(); BuscaFunc.sel = (BuscaFunc.sel - 1 + n) % n; BuscaFunc.desenhar(); }
+  else if (ev.key === 'Enter' && n) { ev.preventDefault(); BuscaFunc.abrir(BuscaFunc.res[BuscaFunc.sel].id); }
+  else if (ev.key === 'Escape') { $('bfInput').value = ''; BuscaFunc.fechar(); $('bfInput').blur(); }
+});
+$('bfLista').addEventListener('mousedown', ev => { const b = ev.target.closest('[data-bf]'); if (b) { ev.preventDefault(); BuscaFunc.abrir(b.dataset.bf); } });
+$('bfInput').addEventListener('blur', () => setTimeout(BuscaFunc.fechar, 150));
+$('bfInput').addEventListener('focus', () => { if ($('bfInput').value.trim()) BuscaFunc.buscar(); });
+document.addEventListener('keydown', ev => {
+  if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'k' || ev.key === 'K') && App.base) { ev.preventDefault(); $('bfInput').focus(); $('bfInput').select(); }
+});
 
 /* Título, subtítulo e "seção" de cada tela (cabeçalho da página e caminho no topo). */
 const TELAS = {

@@ -37,9 +37,22 @@
   } };
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(function () {});
-    // Versão nova publicada: oferece atualizar (a tela atual veio da cópia guardada no aparelho).
+    // Versão nova publicada (a tela atual veio da cópia guardada no aparelho):
+    //  - logo ao abrir, sem nada digitado e sem janela aberta: atualiza SOZINHO (pedido do usuário em 03/12/2026);
+    //  - se a pessoa já está usando (digitou algo ou tem janela aberta): mostra "Nova versão disponível — Atualizar"
+    //    e atualiza sozinho quando ela voltar para o sistema depois de 30 min fora, se continuar sem nada em andamento.
+    var abertoEm = Date.now(), digitou = false, saiuEm = 0, temNova = false;
+    document.addEventListener('input', function () { digitou = true; }, true);
+    var seguro = function () { return !digitou && !document.querySelector('dialog[open]'); };
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') { saiuEm = Date.now(); return; }
+      if (temNova && saiuEm && Date.now() - saiuEm > 30 * 60000 && seguro()) location.reload();
+    });
     navigator.serviceWorker.addEventListener('message', function (ev) {
-      if (ev.data !== 'nova-versao' || document.getElementById('novaVersao')) return;
+      if (ev.data !== 'nova-versao') return;
+      temNova = true;
+      if (Date.now() - abertoEm < 20000 && seguro()) { location.reload(); return; }
+      if (document.getElementById('novaVersao')) return;
       var d = document.createElement('div');
       d.id = 'novaVersao';
       d.style.cssText = 'position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:9999;background:#1f4030;color:#fff;border-radius:10px;padding:10px 12px 10px 16px;font:600 13px system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.25);display:flex;gap:12px;align-items:center';

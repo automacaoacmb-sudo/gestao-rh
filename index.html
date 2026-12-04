@@ -694,7 +694,7 @@ function criarPadAssinatura(caixa) {
   <div class="aviso neutro">Funcionários e locais ficam em <b>Cadastros gerais</b>, na tela inicial, porque servem para todos os módulos.</div>
 </section>
 
-  <!-- Módulo Dormitórios: telas (o comportamento fica em Dorm_Script.html) -->
+  <!-- Módulo Moradia (id interno "dorm"): telas (o comportamento fica em Dorm_Script.html) -->
 <style>
   .dorm-mor { border: 1px solid var(--borda); border-radius: 10px; padding: 12px; margin-top: 10px; background: #fff; }
   .dorm-mor .cab { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
@@ -710,14 +710,13 @@ function criarPadAssinatura(caixa) {
 </style>
 
 <nav class="nav-modulo escondido" data-modulo="dorm">
-  <button data-tela="painel"><b>⌂</b>Painel</button>
-  <button data-tela="entrada"><b>＋</b>Entrada</button>
-  <button data-tela="itens"><b>✋</b>Itens</button>
+  <button data-tela="entrada"><b>✋</b>Lançar</button>
+  <button data-tela="painel"><b>⌂</b>Ocupação</button>
   <button data-tela="historico"><b>☰</b>Histórico</button>
-  <button data-tela="cadastros"><b>✎</b>Cadastros</button>
 </nav>
 
 <section class="tela escondido" id="tela-dorm-painel">
+  <div class="epi-acoes"><span style="flex:1"></span><button class="btn sec pequeno" type="button" data-dorm-casas>⌂ Casas e alojamentos</button><button class="btn sec pequeno" type="button" data-dorm-ir="cadastros">⚙ Itens do alojamento</button></div>
   <div id="dormAvisoModelo"></div>
   <div class="resumo" id="dormResumo"></div>
   <div class="cartao">
@@ -730,6 +729,7 @@ function criarPadAssinatura(caixa) {
 </section>
 
 <section class="tela escondido" id="tela-dorm-entrada">
+  <div class="sub dorm-eventos"><button type="button" data-dorm-ir="entrada" class="ativo">Entrada de morador</button><button type="button" data-dorm-ir="saida">Saída de morador</button><button type="button" data-dorm-ir="itens:entrega">Entrega de itens</button><button type="button" data-dorm-ir="itens:devolucao">Devolução de itens</button></div>
   <div class="cartao">
     <h2>Entrada de morador</h2>
     <div class="linha">
@@ -755,7 +755,8 @@ function criarPadAssinatura(caixa) {
 </section>
 
 <section class="tela escondido" id="tela-dorm-itens">
-  <div class="sub" id="diModo">
+  <div class="sub dorm-eventos" id="diEventos"><button type="button" data-dorm-ir="entrada">Entrada de morador</button><button type="button" data-dorm-ir="saida">Saída de morador</button><button type="button" data-dorm-ir="itens:entrega" class="ativo">Entrega de itens</button><button type="button" data-dorm-ir="itens:devolucao">Devolução de itens</button></div>
+  <div class="sub escondido" id="diModo">
     <button class="ativo" data-modo="entrega">Entrega</button>
     <button data-modo="devolucao">Devolução</button>
   </div>
@@ -776,6 +777,19 @@ function criarPadAssinatura(caixa) {
   </div>
 </section>
 
+<section class="tela escondido" id="tela-dorm-saida">
+  <div class="sub dorm-eventos"><button type="button" data-dorm-ir="entrada">Entrada de morador</button><button type="button" data-dorm-ir="saida" class="ativo">Saída de morador</button><button type="button" data-dorm-ir="itens:entrega">Entrega de itens</button><button type="button" data-dorm-ir="itens:devolucao">Devolução de itens</button></div>
+  <div class="cartao">
+    <h2>Saída de morador</h2>
+    <p style="color:var(--suave);font-size:14px;margin:0 0 8px">Escolha o morador: abre a saída com a devolução dos itens que estão com ele.</p>
+    <div class="linha">
+      <div><label>Fazenda</label><select id="dsLocal"></select></div>
+      <div><label>Buscar morador</label><input id="dsBusca" placeholder="nome"></div>
+    </div>
+    <div id="dsLista" style="margin-top:8px"></div>
+  </div>
+</section>
+
 <section class="tela escondido" id="tela-dorm-historico">
   <div class="cartao">
     <h2>Histórico de moradores</h2>
@@ -789,6 +803,7 @@ function criarPadAssinatura(caixa) {
 </section>
 
 <section class="tela escondido" id="tela-dorm-cadastros">
+  <div class="epi-acoes"><button class="btn sec pequeno" type="button" data-dorm-ir="painel">✕ Fechar</button></div>
   <div class="cartao">
     <h2>Itens do alojamento</h2>
     <div class="aviso neutro" style="margin-bottom:10px">Casas e alojamentos (com quartos e vagas) ficam em <b>Cadastros gerais → Ambientes</b>.</div>
@@ -1167,7 +1182,7 @@ const App = {
     // Acesso rápido
     const rap = [];
     if (temMod('epi')) rap.push(['epi-entregar', 'Lançar entrega ou devolução de EPI'], ['epi-transferir', 'Transferir EPI para fazenda'], ['epi-entrada', 'Importar NF de EPI']);
-    if (temMod('dorm')) rap.push(['dorm-entrada', 'Entrada de morador'], ['dorm-itens', 'Entregar itens a morador']);
+    if (temMod('dorm')) rap.push(['dorm-entrada', 'Entrada de morador'], ['dorm-saida', 'Saída de morador'], ['dorm-itens', 'Entregar itens a morador']);
     if (B.pode.cadastros) rap.push(['novo-funcionario', 'Cadastrar funcionário']);
     rap.push(['assinaturas', 'Ver assinaturas pendentes']);
     $('homeRapidos').innerHTML = rap.map(x => '<button class="rapido" data-alvo="' + x[0] + '"><span>' + esc(x[1]) + '</span><span>→</span></button>').join('');
@@ -1202,7 +1217,8 @@ App.telaInicial = () => (App.base && !App.base.master ? 'pendencias' : 'home');
 $('voltar').onclick = () => irPara(App.telaInicial()); // os dados já chegam junto de cada gravação
 
 /* Telas que ficam "dentro" de outra (o menu marca a de fora). */
-const TELA_PAI = { 'epi-entrada': 'epi-inicio', 'epi-transferir': 'epi-inicio', 'epi-cadastros': 'epi-inicio', 'epi-fichas': 'epi-historico' };
+const TELA_PAI = { 'epi-entrada': 'epi-inicio', 'epi-transferir': 'epi-inicio', 'epi-cadastros': 'epi-inicio', 'epi-fichas': 'epi-historico',
+  'dorm-saida': 'dorm-entrada', 'dorm-itens': 'dorm-entrada', 'dorm-cadastros': 'dorm-painel' };
 
 /* Título, subtítulo e "seção" de cada tela (cabeçalho da página e caminho no topo). */
 const TELAS = {
@@ -1223,14 +1239,15 @@ const TELAS = {
   'epi-historico': ['EPIs', 'Histórico e fichas', 'Todos os lançamentos, com estorno.'],
   'epi-fichas': ['EPIs', 'Histórico e fichas', 'Ficha de EPI de cada funcionário em PDF, por ano.'],
   'epi-cadastros': ['EPIs', 'Estoque', 'Cadastros: EPIs (um por tamanho), CAs e kits por função.'],
-  'dorm-painel': ['Dormitórios', 'Painel de ocupação', 'Casas e vagas dos alojamentos por fazenda.'],
+  'dorm-painel': ['Moradia', 'Ocupação', 'Casas e vagas dos alojamentos por fazenda.'],
   'trein-situacao': ['Treinamentos', 'Situação dos treinamentos', 'Quem está em dia, vencendo, vencido ou sem o obrigatório do cargo.'],
   'trein-catalogo': ['Treinamentos', 'Catálogo de treinamentos', 'Cursos de SST e a validade de cada um.'],
   'trein-cargos': ['Treinamentos', 'Obrigatórios por cargo', 'Quais treinamentos cada cargo exige.'],
-  'dorm-entrada': ['Dormitórios', 'Entrada de morador', 'Casa ou vaga de alojamento, com termo para assinatura.'],
-  'dorm-itens': ['Dormitórios', 'Entregar / devolver itens', 'Itens para o morador a qualquer momento, com assinatura.'],
-  'dorm-historico': ['Dormitórios', 'Histórico de moradores', 'Entradas, saídas e cancelamentos.'],
-  'dorm-cadastros': ['Dormitórios', 'Itens do alojamento', 'Colchão, roupa de cama, chave e outros itens entregues.']
+  'dorm-entrada': ['Moradia', 'Lançar', 'Entrada de morador: casa ou vaga de alojamento, com termo para assinatura.'],
+  'dorm-saida': ['Moradia', 'Lançar', 'Saída de morador, com a devolução dos itens.'],
+  'dorm-itens': ['Moradia', 'Lançar', 'Entrega ou devolução de itens ao morador, com assinatura.'],
+  'dorm-historico': ['Moradia', 'Histórico de moradores', 'Entradas, saídas e cancelamentos.'],
+  'dorm-cadastros': ['Moradia', 'Ocupação', 'Itens do alojamento: colchão, roupa de cama, chave e outros itens entregues.']
 };
 
 /* ===== Menu lateral: organizado por módulos, grupos que abrem e fecham, e recolhível (só ícones) ===== */
@@ -1241,8 +1258,7 @@ const Menu = {
     const e = [{ sec: 'Principal' }, { alvo: 'home', ico: '⌂', rot: 'Visão geral' },
       { alvo: 'pendencias', ico: '⚑', rot: 'Pendências', contador: (B.pendencias || {}).vermelhas || 0 }, { alvo: 'funcionarios', ico: '☺', rot: 'Funcionários' }];
     if (temMod('epi')) e.push({ grupo: 'epi', ico: '▣', rot: 'EPIs', itens: [['epi-entregar', 'Lançar'], ['epi-inicio', 'Estoque'], ['epi-historico', 'Histórico e fichas']] });
-    if (temMod('dorm')) e.push({ grupo: 'dorm', ico: '▥', rot: 'Dormitórios', itens: [['dorm-painel', 'Painel de ocupação'], ['dorm-entrada', 'Entrada de morador'],
-      ['dorm-itens', 'Entregar / devolver itens'], ['dorm-historico', 'Histórico'], ['dorm-cadastros', 'Itens do alojamento']] });
+    if (temMod('dorm')) e.push({ grupo: 'dorm', ico: '▥', rot: 'Moradia', itens: [['dorm-entrada', 'Lançar'], ['dorm-painel', 'Ocupação'], ['dorm-historico', 'Histórico']] });
     if (temMod('trein')) e.push({ grupo: 'trein', ico: '🎓', rot: 'Treinamentos', itens: [['trein-situacao', 'Situação'], ['trein-catalogo', 'Catálogo'], ['trein-cargos', 'Obrigatórios por cargo']] });
     e.push({ alvo: 'assinaturas', ico: '✍', rot: 'Assinaturas', contador: B.assinaturasPendentes });
     if (B.pode.cadastros || B.master) e.push({ sec: 'Gestão' });
@@ -2825,9 +2841,10 @@ function formLocal(l) {
   App.modulos.dorm = {
     async abrir() {
       if (!D) aplicar(await executar('dormCarregar'));
-      ir('painel');
+      ir('entrada');
     },
     aplicar: aplicar,
+    ir: t => ir(t),
     aoMudarBase() { if (D) montarSelects(); },
     // Usados pelos cadastros gerais (Ambientes e cadastro do funcionário)
     formMoradia: m => formMoradia(m),
@@ -2843,19 +2860,42 @@ function formLocal(l) {
     desenharPainel();
     desenharCadastro();
     if (App.atual === 'dorm-historico') desenharHistorico();
+    if (App.atual === 'dorm-saida') desenharSaida();
   }
 
   function ir(tela) {
-    App.mostrar('dorm-' + tela, 'Dormitórios');
+    const modo = tela.split(':')[1]; tela = tela.split(':')[0];
+    App.mostrar('dorm-' + tela, 'Moradia');
+    if (tela === 'itens' && modo) { const b = document.querySelector('#diModo [data-modo="' + modo + '"]'); if (b) b.click(); }
+    if (tela === 'itens') document.querySelectorAll('#diEventos button').forEach(b => b.classList.toggle('ativo', b.dataset.dormIr === 'itens:' + diModo));
+    if (tela === 'saida') desenharSaida();
     if (tela === 'entrada') { if (!$('deData').value) $('deData').value = App.base.hoje; montarEntrada(); }
     if (tela === 'historico') desenharHistorico();
     if (tela === 'itens') { if (!$('diData').value) $('diData').value = App.base.hoje; montarItens(); }
   }
   document.querySelectorAll('nav[data-modulo="dorm"] button').forEach(b => b.onclick = () => ir(b.dataset.tela));
+  // Abas de evento do Lançar, barra de ações da Ocupação e "Fechar"
+  document.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-dorm-ir]'); if (b) return ir(b.dataset.dormIr);
+    if (ev.target.closest('[data-dorm-casas]')) irPara('gerais:ambientes');
+  });
+
+  /* ---------- Saída de morador (escolhe o morador e abre a saída de sempre) ---------- */
+  $('dsLocal').onchange = () => desenharSaida();
+  $('dsBusca').oninput = () => desenharSaida();
+  function desenharSaida() {
+    if (!D) return;
+    const loc = $('dsLocal').value, b = $('dsBusca').value.trim().toLowerCase();
+    const L = ativas().filter(o => (!loc || o.local === loc) && (!b || o.funcionario.toLowerCase().includes(b))).sort((x, y) => x.funcionario.localeCompare(y.funcionario));
+    $('dsLista').innerHTML = L.length ? L.map(o => '<div class="lista-item" data-ds="' + esc(o.id) + '"><div style="min-width:0"><b>' + esc(o.funcionario) + '</b><small>' +
+      esc(o.moradiaNome + (o.quartoNome ? ' · ' + o.quartoNome + ' · vaga ' + o.vaga : '') + ' · ' + nomeLocal(o.local)) + ' · desde ' + dataBrD(o.entrada) + '</small></div><div><button class="btn pequeno" type="button">Registrar saída</button></div></div>').join('')
+      : '<div class="vazio">Nenhum morador ativo com esses filtros.</div>';
+  }
+  $('dsLista').addEventListener('click', ev => { const c = ev.target.closest('[data-ds]'); if (c) abrirOcupacao(D.ocupacoes.find(o => o.id === c.dataset.ds)); });
 
   function montarSelects() {
     const ops = (todos) => (todos ? '<option value="">Todas</option>' : '') + fazendas().map(l => '<option value="' + l.id + '">' + esc(l.nome) + '</option>').join('');
-    ['dpLocal', 'dhLocal'].forEach(id => { const v = $(id).value; $(id).innerHTML = ops(true); $(id).value = v; });
+    ['dpLocal', 'dhLocal', 'dsLocal'].forEach(id => { const v = $(id).value; $(id).innerHTML = ops(true); $(id).value = v; });
     const v = $('deLocal').value; $('deLocal').innerHTML = ops(false); if (v) $('deLocal').value = v;
   }
 

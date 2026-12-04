@@ -554,20 +554,26 @@ function criarPadAssinatura(caixa) {
 
   <!-- Módulo EPI: telas (o comportamento fica em Epi_Script.html) -->
 <nav class="nav-modulo escondido" data-modulo="epi">
-  <button data-tela="inicio"><b>⌂</b>Início</button>
-  <button data-tela="entrada"><b>＋</b>Entrada</button>
-  <button data-tela="transferir"><b>⇄</b>Transferir</button>
-  <button data-tela="entregar"><b>✋</b>Entregar</button>
+  <button data-tela="inicio"><b>▣</b>Estoque</button>
+  <button data-tela="entregar"><b>✋</b>Lançar</button>
   <button data-tela="historico"><b>☰</b>Histórico</button>
-  <button data-tela="fichas"><b>▤</b>Fichas</button>
   <button data-tela="cadastros"><b>✎</b>Cadastros</button>
 </nav>
 
 <section class="tela escondido" id="tela-epi-inicio">
   <div class="resumo" id="epiResumo"></div>
+  <div id="epiAgro1Aviso"></div>
+  <div class="cartao" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+    <div><b>Movimentar estoque</b><small style="display:block;color:var(--suave)">Entrada no escritório, transferência para fazenda e ajuste de inventário.</small></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button class="btn" type="button" data-epi-ir="transferir">⇄ Transferir para fazenda</button>
+      <button class="btn sec" type="button" data-epi-ir="entrada">＋ Entrada</button>
+      <button class="btn sec escondido" id="saldoAjuste" type="button">Ajuste de inventário</button>
+    </div>
+  </div>
   <div class="cartao">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0">Saldos</h2>
-      <div style="display:flex;gap:6px"><button class="btn sec pequeno" id="saldoExcel" type="button">⇩ Excel</button><button class="btn sec pequeno escondido" id="saldoAjuste" type="button">Ajuste de inventário</button></div></div>
+      <div style="display:flex;gap:6px"><button class="btn sec pequeno" id="saldoExcel" type="button">⇩ Excel</button></div></div>
     <div class="linha">
       <div><label>Local</label><select id="saldoLocal"></select></div>
       <div><label>Buscar EPI</label><input id="saldoBusca" placeholder="ex.: luva"></div>
@@ -577,6 +583,7 @@ function criarPadAssinatura(caixa) {
 </section>
 
 <section class="tela escondido" id="tela-epi-entrada">
+  <div class="acoes" style="margin:0 0 10px"><button class="btn sec pequeno" type="button" data-epi-ir="inicio">← Voltar ao estoque</button></div>
   <div class="cartao">
     <h2>Entrada no escritório</h2>
     <div id="agro1Box"></div>
@@ -599,6 +606,7 @@ function criarPadAssinatura(caixa) {
 </section>
 
 <section class="tela escondido" id="tela-epi-transferir">
+  <div class="acoes" style="margin:0 0 10px"><button class="btn sec pequeno" type="button" data-epi-ir="inicio">← Voltar ao estoque</button></div>
   <div class="cartao">
     <h2>Transferir do escritório para a fazenda</h2>
     <div class="linha">
@@ -641,6 +649,7 @@ function criarPadAssinatura(caixa) {
 </section>
 
 <section class="tela escondido" id="tela-epi-fichas">
+  <div class="sub"><button type="button" data-epi-ir="historico">Lançamentos</button><button type="button" data-epi-ir="fichas" class="ativo">Fichas de EPI</button></div>
   <div class="cartao">
     <h2>Fichas de EPI</h2>
     <p style="color:var(--suave);font-size:14px;margin:0 0 8px">Uma ficha por ano (entregas com data naquele ano). A ficha do ano é atualizada sozinha alguns minutos depois de cada assinatura e fica na pasta do funcionário / ano, no Drive. Aqui você gera na hora.</p>
@@ -654,6 +663,7 @@ function criarPadAssinatura(caixa) {
 </section>
 
 <section class="tela escondido" id="tela-epi-historico">
+  <div class="sub"><button type="button" data-epi-ir="historico" class="ativo">Lançamentos</button><button type="button" data-epi-ir="fichas">Fichas de EPI</button></div>
   <div class="cartao">
     <h2>Histórico</h2>
     <div class="linha3">
@@ -1158,7 +1168,7 @@ const App = {
     }
     // Acesso rápido
     const rap = [];
-    if (temMod('epi')) rap.push(['epi-entregar', 'Entregar EPI a um funcionário'], ['epi-entrada', 'Lançar entrada de EPI'], ['epi-transferir', 'Transferir EPI para fazenda']);
+    if (temMod('epi')) rap.push(['epi-entregar', 'Lançar entrega ou devolução de EPI'], ['epi-transferir', 'Transferir EPI para fazenda'], ['epi-entrada', 'Entrada de EPI no escritório']);
     if (temMod('dorm')) rap.push(['dorm-entrada', 'Entrada de morador'], ['dorm-itens', 'Entregar itens a morador']);
     if (B.pode.cadastros) rap.push(['novo-funcionario', 'Cadastrar funcionário']);
     rap.push(['assinaturas', 'Ver assinaturas pendentes']);
@@ -1173,7 +1183,7 @@ const App = {
     document.querySelectorAll('nav.nav-modulo').forEach(n => {
       const meu = n.dataset.modulo === modulo;
       n.classList.toggle('escondido', !meu);
-      if (meu) { temNav = true; n.querySelectorAll('button').forEach(b => b.classList.toggle('ativo', n.dataset.modulo + '-' + b.dataset.tela === tela)); }
+      if (meu) { temNav = true; n.querySelectorAll('button').forEach(b => b.classList.toggle('ativo', n.dataset.modulo + '-' + b.dataset.tela === (TELA_PAI[tela] || tela))); }
     });
     document.body.classList.toggle('com-nav', temNav);
     $('voltar').classList.toggle('escondido', tela === 'home' || tela === App.telaInicial() || tela === 'login' || tela === 'senha' && !App.base);
@@ -1193,6 +1203,9 @@ $('homeFazendas').addEventListener('click', ev => { const c = ev.target.closest(
 App.telaInicial = () => (App.base && !App.base.master ? 'pendencias' : 'home');
 $('voltar').onclick = () => irPara(App.telaInicial()); // os dados já chegam junto de cada gravação
 
+/* Telas que ficam "dentro" de outra (o menu marca a de fora). */
+const TELA_PAI = { 'epi-entrada': 'epi-inicio', 'epi-transferir': 'epi-inicio', 'epi-fichas': 'epi-historico' };
+
 /* Título, subtítulo e "seção" de cada tela (cabeçalho da página e caminho no topo). */
 const TELAS = {
   home: ['Painel administrativo', 'Visão geral', 'Acompanhamento das rotinas de RH e operação.'],
@@ -1206,11 +1219,11 @@ const TELAS = {
   senha: ['Minha conta', 'Trocar senha', ''],
   login: ['', 'Entrar', ''],
   'epi-inicio': ['EPIs', 'Estoque de EPI', 'Saldos por local, estoque mínimo e situação dos CAs.'],
-  'epi-entrada': ['EPIs', 'Entrada no escritório', 'Lançamento pela nota fiscal (XML) ou manual.'],
-  'epi-transferir': ['EPIs', 'Transferir para fazenda', 'Envio de EPIs do escritório para as fazendas.'],
-  'epi-entregar': ['EPIs', 'Entregar / devolver', 'Entrega ao funcionário, com assinatura.'],
-  'epi-historico': ['EPIs', 'Histórico', 'Todos os lançamentos, com estorno.'],
-  'epi-fichas': ['EPIs', 'Fichas de EPI', 'Ficha de cada funcionário em PDF, com verificação.'],
+  'epi-entrada': ['EPIs / Estoque', 'Entrada no escritório', 'Notas do Agro1, XML da nota ou lançamento manual.'],
+  'epi-transferir': ['EPIs / Estoque', 'Transferir para fazenda', 'Envio de EPIs do escritório para as fazendas.'],
+  'epi-entregar': ['EPIs', 'Lançar', 'Entrega ou devolução ao funcionário, com assinatura.'],
+  'epi-historico': ['EPIs', 'Histórico e fichas', 'Todos os lançamentos, com estorno.'],
+  'epi-fichas': ['EPIs', 'Histórico e fichas', 'Ficha de EPI de cada funcionário em PDF, por ano.'],
   'epi-cadastros': ['EPIs', 'Cadastros do EPI', 'EPIs (um por tamanho) e CAs.'],
   'dorm-painel': ['Dormitórios', 'Painel de ocupação', 'Casas e vagas dos alojamentos por fazenda.'],
   'trein-situacao': ['Treinamentos', 'Situação dos treinamentos', 'Quem está em dia, vencendo, vencido ou sem o obrigatório do cargo.'],
@@ -1229,8 +1242,8 @@ const Menu = {
     const B = App.base, temMod = id => B.modulos.some(m => m.id === id);
     const e = [{ sec: 'Principal' }, { alvo: 'home', ico: '⌂', rot: 'Visão geral' },
       { alvo: 'pendencias', ico: '⚑', rot: 'Pendências', contador: (B.pendencias || {}).vermelhas || 0 }, { alvo: 'funcionarios', ico: '☺', rot: 'Funcionários' }];
-    if (temMod('epi')) e.push({ grupo: 'epi', ico: '▣', rot: 'EPIs', itens: [['epi-inicio', 'Estoque'], ['epi-entrada', 'Entrada'], ['epi-transferir', 'Transferir'],
-      ['epi-entregar', 'Entregar / devolver'], ['epi-historico', 'Histórico'], ['epi-fichas', 'Fichas de EPI'], ['epi-cadastros', 'Cadastros do EPI']] });
+    if (temMod('epi')) e.push({ grupo: 'epi', ico: '▣', rot: 'EPIs', itens: [['epi-inicio', 'Estoque'], ['epi-entregar', 'Lançar'], ['epi-historico', 'Histórico e fichas'],
+      ['epi-cadastros', 'Cadastros']] });
     if (temMod('dorm')) e.push({ grupo: 'dorm', ico: '▥', rot: 'Dormitórios', itens: [['dorm-painel', 'Painel de ocupação'], ['dorm-entrada', 'Entrada de morador'],
       ['dorm-itens', 'Entregar / devolver itens'], ['dorm-historico', 'Histórico'], ['dorm-cadastros', 'Itens do alojamento']] });
     if (temMod('trein')) e.push({ grupo: 'trein', ico: '🎓', rot: 'Treinamentos', itens: [['trein-situacao', 'Situação'], ['trein-catalogo', 'Catálogo'], ['trein-cargos', 'Obrigatórios por cargo']] });
@@ -1254,7 +1267,7 @@ const Menu = {
   },
   /** Destaca o item da tela atual e abre o grupo dele. */
   marcar() {
-    const alvo = App.atual === 'gerais' ? 'gerais:' + gAtual : App.atual === 'funcionario' ? 'funcionarios' : App.atual;
+    const alvo = App.atual === 'gerais' ? 'gerais:' + gAtual : App.atual === 'funcionario' ? 'funcionarios' : TELA_PAI[App.atual] || App.atual;
     document.querySelectorAll('#menuLateral [data-alvo]').forEach(b => b.classList.toggle('ativo', b.dataset.alvo === alvo));
     document.querySelectorAll('#menuLateral .grupo').forEach(g => {
       const tem = !!g.querySelector('[data-alvo="' + alvo + '"]');
@@ -2255,6 +2268,8 @@ function formLocal(l) {
     if (tela === 'entregar') { montarFuncionarios(); if (!$('enItens').children.length) novoItemEntrega(); atualizarDica(); }
   }
   document.querySelectorAll('nav[data-modulo="epi"] button').forEach(b => b.onclick = () => ir(b.dataset.tela));
+  // Botões dentro das telas (Movimentar no Estoque, Voltar, abas do Histórico)
+  document.addEventListener('click', ev => { const b = ev.target.closest('[data-epi-ir]'); if (b) ir(b.dataset.epiIr); });
 
   function opcoesEpi(selecionado, mostrarSaldoEsc) {
     const ativos = E.epis.filter(e => e.ativo || String(e.id) === String(selecionado));
@@ -2502,6 +2517,8 @@ function formLocal(l) {
   /* ---------- Notas de compra de EPI vindas do Agro1 (integração) ---------- */
   function desenharAgro1Notas() {
     const L = (E && E.agro1Notas) || [];
+    $('epiAgro1Aviso').innerHTML = !L.length ? '' : '<div class="aviso" style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><span><b>' + L.length +
+      ' nota(s) de compra do Agro1</b> esperando conferência para entrar no estoque.</span><button class="btn pequeno" type="button" data-epi-ir="entrada">Conferir</button></div>';
     $('agro1Box').innerHTML = !L.length ? '' : '<div class="aviso neutro"><b>Notas do Agro1 aguardando conferência (' + L.length + ')</b>' +
       '<small style="display:block;margin-bottom:6px">Compras de EPI lidas do Agro1. Confira, ligue cada produto ao EPI (só na primeira vez) e lance a entrada.</small>' +
       L.map(n => '<div class="lista-item" style="cursor:default"><div style="min-width:0"><b>NF ' + esc(n.numero) + '</b> · ' + esc(dataBr(n.data)) + '<small>' + esc(n.fornecedor) + ' · ' +

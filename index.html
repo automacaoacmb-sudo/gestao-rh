@@ -520,7 +520,7 @@ function criarPadAssinatura(caixa) {
   </section>
 
   <!-- FICHA DO FUNCIONÁRIO (tudo numa tela só) -->
-  <section class="tela escondido" id="tela-funcionario"><div class="sub" id="fuAbas"><button data-aba="resumo" class="ativo">Resumo</button><button data-aba="tempo">Linha do tempo</button><button data-aba="docs">Documentos</button></div><div id="fuConteudo"></div></section>
+  <section class="tela escondido" id="tela-funcionario"><div class="sub" id="fuAbas"><button data-aba="resumo" class="ativo">Resumo</button><button data-aba="trein" class="escondido" id="fuAbaTrein">Treinamentos</button><button data-aba="tempo">Linha do tempo</button><button data-aba="docs">Documentos</button></div><div id="fuConteudo"></div></section>
 
   <!-- FUNCIONÁRIOS (painel: ativos e inativos; abre a ficha com resumo, linha do tempo e documentos) -->
   <section class="tela escondido" id="tela-funcionarios">
@@ -789,6 +789,58 @@ function criarPadAssinatura(caixa) {
       <div><button class="btn" id="dcNovo" style="width:100%">+ Novo</button></div>
     </div>
     <div id="dcLista"></div>
+  </div>
+</section>
+
+  <!-- Módulo Treinamentos: telas (o comportamento fica em Trein_Script.html) -->
+<style>
+  .tr-matriz td.cel { text-align: center; font-size: 12px; white-space: nowrap; cursor: pointer; }
+  .tr-ok { background: #e7f4ea; color: #1f6b3a; }
+  .tr-vence { background: #fff4d6; color: #8a5a00; }
+  .tr-vencido { background: #fde4e1; color: #a8261b; font-weight: 650; }
+  .tr-pendente { background: #ffe9d6; color: #a14c00; font-weight: 650; }
+  .tr-sem { background: #f1f3f2; color: #5d6b63; }
+  .tr-leg span { display: inline-block; padding: 2px 8px; border-radius: 6px; margin: 2px 4px 2px 0; font-size: 12px; }
+  .tr-curso { border: 1px solid var(--borda); border-radius: 10px; padding: 12px; margin-top: 10px; background: #fff; }
+  .tr-curso .cab { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: flex-start; }
+  .tr-cargos label { display: flex; gap: 8px; align-items: center; margin: 4px 0; font-weight: 500; }
+  .tr-cargos input { width: auto; }
+</style>
+
+<nav class="nav-modulo escondido" data-modulo="trein">
+  <button data-tela="situacao"><b>▦</b>Situação</button>
+  <button data-tela="catalogo"><b>☰</b>Catálogo</button>
+  <button data-tela="cargos"><b>♙</b>Por cargo</button>
+</nav>
+
+<section class="tela escondido" id="tela-trein-situacao">
+  <div class="resumo" id="trResumo"></div>
+  <div class="cartao">
+    <div class="linha" style="align-items:end">
+      <div><label>Local</label><select id="trLocal"></select></div>
+      <div><label>Mostrar</label><select id="trFiltro"><option value="">Todos</option><option value="problema">Só com pendência (vencido, pendente ou vencendo)</option></select></div>
+      <div><label>Buscar</label><input id="trBusca" placeholder="nome do funcionário"></div>
+      <div style="text-align:right"><button class="btn sec" id="trExcel" type="button">⇩ Excel</button></div>
+    </div>
+    <div class="tr-leg" style="margin:8px 0"><span class="tr-ok">em dia</span><span class="tr-vence">vence em até <b id="trAviso">60</b> dias</span><span class="tr-vencido">vencido</span><span class="tr-pendente">obrigatório não feito</span><span class="tr-sem">feito, sem validade</span></div>
+    <div class="rolar"><table class="tr-matriz" id="trMatriz"></table></div>
+    <small style="color:var(--suave)">Clique no funcionário (ou numa célula) para abrir a ficha e registrar o treinamento com o certificado.</small>
+  </div>
+</section>
+
+<section class="tela escondido" id="tela-trein-catalogo">
+  <div class="cartao">
+    <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><h2 style="margin:0">Catálogo de treinamentos</h2><button class="btn" id="trNovoCurso">+ Novo treinamento</button></div>
+    <p style="color:var(--suave);font-size:14px;margin:6px 0">A validade (em dias) vale para todos: mudou a exigência, ajuste aqui e todos os vencimentos se atualizam. Em branco = sem validade (não gera alerta).</p>
+    <div id="trCatalogo"></div>
+  </div>
+</section>
+
+<section class="tela escondido" id="tela-trein-cargos">
+  <div class="cartao">
+    <h2>Treinamentos obrigatórios por cargo</h2>
+    <p style="color:var(--suave);font-size:14px;margin:6px 0">O cargo vem do cadastro do funcionário (Agro1). Quem tem o cargo e não fez um obrigatório aparece em Pendências.</p>
+    <div id="trCargos"></div>
   </div>
 </section>
 
@@ -1069,6 +1121,9 @@ const App = {
         h += stat('epi-inicio', 'EPI — atenção', '▣', alertas, partes.join(' · ') || 'estoque, trocas e CAs em dia', alertas > 0);
       }
       if (temMod('dorm')) h += stat('dorm-painel', 'Ocupação dos alojamentos', '▥', pct(ocup, vagas), ocup + ' de ' + vagas + ' vagas · ' + B.ambientes.ocupacoes.filter(o => o.tipo === 'Casa').length + ' em casas');
+      if (P.trein && temMod('trein')) h += stat('trein-situacao', 'Treinamentos', '🎓', P.trein.vencidos + P.trein.pendentes,
+        (P.trein.vencidos ? P.trein.vencidos + ' vencido(s) · ' : '') + (P.trein.pendentes ? P.trein.pendentes + ' obrigatório(s) não feito(s) · ' : '') + P.trein.vence + ' vencem em 60 dias',
+        P.trein.vencidos + P.trein.pendentes > 0);
       const G = P.agro1;
       h += stat('pendencias', 'Leitura do Agro1', '⇄', G ? G.em.slice(0, 5) : '—', G ? (G.novos + ' novo(s) · ' + G.alterados + ' alterado(s) · ' + G.conferir + ' para conferir' +
         (G.notas ? ' · ' + G.notas + ' nota(s) de EPI' : '') + (G.dias >= 2 ? ' · sem leitura há ' + G.dias + ' dias' : '')) : 'integração ainda não ligada', !!G && (G.dias >= 2 || G.conferir > 0));
@@ -1158,6 +1213,9 @@ const TELAS = {
   'epi-fichas': ['EPIs', 'Fichas de EPI', 'Ficha de cada funcionário em PDF, com verificação.'],
   'epi-cadastros': ['EPIs', 'Cadastros do EPI', 'EPIs (um por tamanho) e CAs.'],
   'dorm-painel': ['Dormitórios', 'Painel de ocupação', 'Casas e vagas dos alojamentos por fazenda.'],
+  'trein-situacao': ['Treinamentos', 'Situação dos treinamentos', 'Quem está em dia, vencendo, vencido ou sem o obrigatório do cargo.'],
+  'trein-catalogo': ['Treinamentos', 'Catálogo de treinamentos', 'Cursos de SST e a validade de cada um.'],
+  'trein-cargos': ['Treinamentos', 'Obrigatórios por cargo', 'Quais treinamentos cada cargo exige.'],
   'dorm-entrada': ['Dormitórios', 'Entrada de morador', 'Casa ou vaga de alojamento, com termo para assinatura.'],
   'dorm-itens': ['Dormitórios', 'Entregar / devolver itens', 'Itens para o morador a qualquer momento, com assinatura.'],
   'dorm-historico': ['Dormitórios', 'Histórico de moradores', 'Entradas, saídas e cancelamentos.'],
@@ -1175,6 +1233,7 @@ const Menu = {
       ['epi-entregar', 'Entregar / devolver'], ['epi-historico', 'Histórico'], ['epi-fichas', 'Fichas de EPI'], ['epi-cadastros', 'Cadastros do EPI']] });
     if (temMod('dorm')) e.push({ grupo: 'dorm', ico: '▥', rot: 'Dormitórios', itens: [['dorm-painel', 'Painel de ocupação'], ['dorm-entrada', 'Entrada de morador'],
       ['dorm-itens', 'Entregar / devolver itens'], ['dorm-historico', 'Histórico'], ['dorm-cadastros', 'Itens do alojamento']] });
+    if (temMod('trein')) e.push({ grupo: 'trein', ico: '🎓', rot: 'Treinamentos', itens: [['trein-situacao', 'Situação'], ['trein-catalogo', 'Catálogo'], ['trein-cargos', 'Obrigatórios por cargo']] });
     e.push({ alvo: 'assinaturas', ico: '✍', rot: 'Assinaturas', contador: B.assinaturasPendentes });
     if (B.pode.cadastros || B.master) e.push({ sec: 'Gestão' });
     if (B.pode.cadastros) e.push({ grupo: 'gerais', ico: '▤', rot: 'Cadastros gerais', itens: [['gerais:funcionarios', 'Funcionários'], ['gerais:locais', 'Locais de trabalho'],
@@ -1274,6 +1333,7 @@ function linhaPendencia(p, naFicha) {
   const acoes = { kit: b('kit', 'Entregar kit'), troca: b('troca', 'Entregar'), desligado: naFicha ? '' : b('ficha', 'Abrir ficha'), assinatura: naFicha ? '' : b('ficha', 'Abrir ficha'),
     moradia: b('alocar', 'Alocar') + b('fora', 'Mora fora', true), celular: b('editar', 'Cadastrar celular'), admissao: b('editar', 'Completar cadastro'), funcaoSemKit: b('kit-def', 'Definir kit'),
     adesao: b('ref', 'Colher'), adesaoPapel: naFicha ? '' : b('ficha', 'Abrir ficha'),
+    trein: b('trein', 'Registrar'),
     agro1: (String(p.opcoes || '').indexOf('ativo') >= 0 ? b('agro1-Ativo', 'Está ativo') : '') + (String(p.opcoes || '').indexOf('inativo') >= 0 ? b('agro1-Inativo', 'Está inativo', true) : '') +
       b('agro1-Ignorar', 'Ignorar', true) }[p.tipo] || '';
   return '<div class="lista-item" style="cursor:default"><div style="flex:1;min-width:0">' + (p.nivel === 'vermelho' ? '🔴 ' : '🟡 ') + '<b>' + esc(p.titulo) + '</b>' +
@@ -1315,6 +1375,7 @@ document.addEventListener('click', async ev => {
   if (!p) return;
   const f = App.base.funcionarios.find(x => String(x.id) === String(p.funcId));
   const acao = b.dataset.pe;
+  if (acao === 'trein') return abrirFichaTreinamentos(p.funcId);
   if (acao.indexOf('agro1-') === 0) {
     const dec = acao.slice(6);
     const x = await executar('agro1ResolverConferencia', [p.agro1, dec], dec === 'Ignorar' ? 'Ignorado' : 'Aplicado: ' + dec.toLowerCase(), ['base']);
@@ -1364,9 +1425,10 @@ function baixarExcel(nome, cabecalho, linhas) {
 
 /* ===== Ficha do funcionário (tudo numa tela só) + checklist de desligamento ===== */
 let fuAtual = null, fuDados = null;
-let fuAba = 'resumo';
+let fuAba = 'resumo', fuAbaInicial = null;
 async function abrirFuncionario(id, silencioso) {
-  if (fuAtual !== String(id)) fuAba = 'resumo';
+  if (fuAtual !== String(id)) fuAba = fuAbaInicial || 'resumo';
+  fuAbaInicial = null;
   fuAtual = String(id);
   document.querySelectorAll('#fuAbas button').forEach(b => b.classList.toggle('ativo', b.dataset.aba === fuAba));
   if (!silencioso) App.mostrar('funcionario');
@@ -1381,6 +1443,8 @@ function desenharFuncionario() {
   const B = App.base, r = fuDados;
   const f = B.funcionarios.find(x => String(x.id) === fuAtual);
   if (!f || !r || r.funcId !== fuAtual) return;
+  $('fuAbaTrein').classList.toggle('escondido', !r.trein);
+  if (fuAba === 'trein' && r.trein) { $('fuConteudo').innerHTML = desenharTreinFicha(f, r); return; }
   if (fuAba === 'tempo') { $('fuConteudo').innerHTML = desenharLinhaTempo(f, r); return; }
   if (fuAba === 'docs') { $('fuConteudo').innerHTML = desenharDocumentos(f, r); return; }
   const temEpi = !!r.epi, temDorm = !!r.dorm;
@@ -1537,6 +1601,71 @@ function formSubirDocumento(f) {
     abrirFuncionario(fuAtual, true);
   };
 }
+/* ===== Treinamentos na ficha do funcionário: um cartão por curso (atual + histórico com link) ===== */
+const TR_CHIP = { 'em dia': ['valido', 'em dia'], vence: ['vencendo', 'vence em breve'], vencido: ['vencido', 'vencido'], pendente: ['vencido', 'obrigatório não feito'], 'sem validade': ['', 'sem validade'] };
+function abrirFichaTreinamentos(funcId) { fuAbaInicial = 'trein'; fuAtual = null; return abrirFuncionario(funcId); }
+function desenharTreinFicha(f, r) {
+  const L = r.trein || [];
+  const linkCert = (url, rot) => url ? '<a class="btn sec pequeno" target="_blank" rel="noopener" href="' + esc(url) + '">' + rot + '</a>' : '';
+  return cabecalhoFicha(f) + '<div class="acoes" style="margin:0 0 4px"><button class="btn" data-tr-novo>+ Registrar treinamento</button></div>' +
+    (L.length ? L.map(c => {
+      const at = c.registrosLista[0], ant = c.registrosLista.slice(1), chip = TR_CHIP[c.status] || ['', c.status];
+      return '<div class="tr-curso"><div class="cab"><div><b>' + esc(c.codigo) + ' — ' + esc(c.curso) + '</b> <span class="chip ' + chip[0] + '">' + chip[1] + '</span>' +
+        (c.obrigatorio ? ' <span class="chip">obrigatório do cargo</span>' : '') +
+        '<small style="display:block;color:var(--suave)">' + (at ? 'concluído em ' + dataBr(at.conclusao) + (c.vencimento ? ' · vence em ' + dataBr(c.vencimento) : ' · sem validade') +
+          (at.carga ? ' · ' + esc(at.carga) : '') + (at.instrutor ? ' · ' + esc(at.instrutor) : '') : 'ainda não realizado') + '</small></div>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap">' + (at ? linkCert(at.certificado, 'Certificado atual') + (!at.certificado ? '<button class="btn sec pequeno" data-tr-anexar="' + esc(at.id) + '">Anexar certificado</button>' : '') : '') +
+        '<button class="btn sec pequeno" data-tr-novo="' + esc(c.codigo) + '">' + (at ? 'Registrar reciclagem' : 'Registrar') + '</button></div></div>' +
+        (ant.length || at ? '<details style="margin-top:6px"><summary style="cursor:pointer;color:var(--brand);font-weight:650;font-size:13px">Histórico (' + c.registrosLista.length + ' registro(s))</summary>' +
+          c.registrosLista.map(x => '<div class="lista-item" style="cursor:default"><div style="min-width:0">Concluído em ' + dataBr(x.conclusao) + (x.inicio && x.inicio !== x.conclusao ? ' (início ' + dataBr(x.inicio) + ')' : '') +
+            '<small>' + esc([x.carga, x.instrutor, x.obs, 'lançado ' + x.lancado].filter(Boolean).join(' · ')) + '</small></div><div style="display:flex;gap:6px">' + linkCert(x.certificado, 'Certificado') +
+            (!x.certificado ? '<button class="btn sec pequeno" data-tr-anexar="' + esc(x.id) + '">Anexar</button>' : '') +
+            (App.base.pode.estornar ? '<button class="btn sec pequeno" data-tr-excluir="' + esc(x.id) + '">Excluir</button>' : '') + '</div></div>').join('') + '</details>' : '') + '</div>';
+    }).join('') : '<div class="cartao vazio">Nenhum treinamento registrado nem exigido para o cargo (' + esc(f.funcao || 'sem cargo') + ').</div>');
+}
+const lerArquivo = arq => new Promise((ok, erro) => { const l = new FileReader(); l.onload = () => ok(String(l.result).split(',')[1] || ''); l.onerror = erro; l.readAsDataURL(arq); });
+async function formTreinamento(f, codigo) {
+  const T = await App.modulos.trein.garantir();
+  const obr = (fuDados.trein || []).filter(c => c.obrigatorio).map(c => c.codigo);
+  const cursos = T.catalogo.filter(c => c.ativo).sort((a, b) => (obr.indexOf(b.codigo) >= 0) - (obr.indexOf(a.codigo) >= 0) || a.codigo.localeCompare(b.codigo));
+  abrirDialogo('<h2>Registrar treinamento — ' + esc(f.nome) + '</h2>' +
+    '<label>Treinamento</label><select id="tfCurso"><option value="">Escolha…</option>' + cursos.map(c => '<option value="' + esc(c.codigo) + '"' + (c.codigo === codigo ? ' selected' : '') + '>' +
+      esc(c.codigo + ' — ' + c.nome) + (obr.indexOf(c.codigo) >= 0 ? ' (obrigatório do cargo)' : '') + '</option>').join('') + '</select>' +
+    '<div class="linha"><div><label>Conclusão</label><input id="tfConc" type="date" value="' + esc(App.base.hoje) + '"></div><div><label>Início (opcional)</label><input id="tfIni" type="date"></div></div>' +
+    '<div class="linha"><div><label>Carga horária</label><input id="tfCarga"></div><div><label>Instrutor / empresa</label><input id="tfInstr"></div></div>' +
+    '<label>Observação</label><input id="tfObs">' +
+    '<label>Certificado (PDF, JPG ou PNG — até 10 MB)</label><input id="tfArq" type="file" accept="application/pdf,image/jpeg,image/png">' + botoes);
+  const carga = () => { const c = T.catalogo.find(x => x.codigo === $('tfCurso').value); if (c && !$('tfCarga').value) $('tfCarga').value = c.carga || ''; };
+  $('tfCurso').onchange = carga; carga();
+  $('fSalvar').onclick = async () => {
+    const arq = $('tfArq').files[0];
+    if (arq && arq.size > 10 * 1024 * 1024) return toast('Certificado maior que 10 MB');
+    const arquivo = arq ? { nome: arq.name, mime: arq.type, b64: await lerArquivo(arq) } : null;
+    await executar('treinRegistrar', [{ funcId: f.id, codigo: $('tfCurso').value, conclusao: $('tfConc').value, inicio: $('tfIni').value, carga: $('tfCarga').value,
+      instrutor: $('tfInstr').value, obs: $('tfObs').value, arquivo: arquivo }], arquivo ? 'Treinamento e certificado registrados' : 'Treinamento registrado', ['trein', 'resumo']);
+    fecharDialogo();
+    abrirFuncionario(fuAtual, true);
+  };
+}
+$('fuConteudo').addEventListener('click', async ev => {
+  const f = App.base.funcionarios.find(x => String(x.id) === fuAtual);
+  const novo = ev.target.closest('[data-tr-novo]'), an = ev.target.closest('[data-tr-anexar]'), ex = ev.target.closest('[data-tr-excluir]');
+  if (novo) return formTreinamento(f, novo.dataset.trNovo || '');
+  if (an) {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/pdf,image/jpeg,image/png';
+    inp.onchange = async () => { const arq = inp.files[0]; if (!arq) return; if (arq.size > 10 * 1024 * 1024) return toast('Certificado maior que 10 MB');
+      await executar('treinAnexarCertificado', [an.dataset.trAnexar, { nome: arq.name, mime: arq.type, b64: await lerArquivo(arq) }], 'Certificado anexado', ['trein']);
+      abrirFuncionario(fuAtual, true); };
+    inp.click(); return;
+  }
+  if (ex) {
+    const motivo = prompt('Excluir este registro de treinamento (o certificado não é apagado).\nInforme o motivo:', 'Lançado errado');
+    if (!motivo) return;
+    await executar('treinExcluir', [ex.dataset.trExcluir, motivo], 'Registro excluído', ['trein', 'resumo']);
+    abrirFuncionario(fuAtual, true);
+  }
+});
+
 /** Fichas são uma por ano: pergunta o ano (padrão = ano da entrega mais recente, ou o ano de hoje). */
 function perguntarAno(dataMaisRecente) {
   const padrao = String(dataMaisRecente || '').slice(0, 4) || String(new Date().getFullYear());
@@ -3051,6 +3180,126 @@ function formLocal(l) {
       salvarSemEsperar('dormSalvarItem', [d], 'Item salvo', BD, () => formItem(Object.assign({}, i, d)));
     };
   }
+})();
+</script>
+
+<script>
+/* ===== Módulo Treinamentos ===== */
+(function () {
+  let T = null; // { catalogo, porCargo, cargos, situacao, avisoDias } do servidor
+  const BT = ['trein', 'resumo'];
+  const CLS = { 'em dia': 'tr-ok', vence: 'tr-vence', vencido: 'tr-vencido', pendente: 'tr-pendente', 'sem validade': 'tr-sem' };
+  const dBr = s => (s ? s.split('-').reverse().join('/') : '');
+
+  App.modulos.trein = {
+    async abrir() {
+      if (!T) aplicar(await executar('treinCarregar'));
+      ir('situacao');
+    },
+    aplicar: aplicar,
+    aoMudarBase() { if (T) montarSelects(); },
+    catalogo: () => (T ? T.catalogo : []),
+    async garantir() { if (!T) aplicar(await executar('treinCarregar')); return T; }
+  };
+
+  function aplicar(dados) {
+    T = dados;
+    montarSelects();
+    desenharSituacao(); desenharCatalogo(); desenharCargos();
+  }
+  function ir(tela) { App.mostrar('trein-' + tela, 'Treinamentos'); }
+  document.querySelectorAll('nav[data-modulo="trein"] button').forEach(b => b.onclick = () => ir(b.dataset.tela));
+  function montarSelects() {
+    const v = $('trLocal').value;
+    $('trLocal').innerHTML = '<option value="">Todos</option>' + App.base.locais.filter(l => l.ativo).map(l => '<option value="' + l.id + '">' + esc(l.nome) + '</option>').join('');
+    $('trLocal').value = v;
+  }
+
+  /* ---------- Situação: matriz funcionário × treinamento ---------- */
+  ['trLocal', 'trFiltro'].forEach(id => { $(id).onchange = desenharSituacao; });
+  $('trBusca').oninput = desenharSituacao;
+  function linhasMatriz() {
+    const loc = $('trLocal').value, fil = $('trFiltro').value, b = $('trBusca').value.trim().toLowerCase();
+    const porFunc = {};
+    T.situacao.forEach(s => { (porFunc[s.funcId] = porFunc[s.funcId] || {})[s.codigo] = s; });
+    const cursos = T.catalogo.filter(c => c.ativo && T.situacao.some(s => s.codigo === c.codigo));
+    const funcs = App.base.funcionarios.filter(f => f.status !== 'Inativo' && (!loc || f.local === loc) && (!b || f.nome.toLowerCase().includes(b)))
+      .filter(f => !fil || Object.values(porFunc[String(f.id)] || {}).some(s => ['vencido', 'pendente', 'vence'].indexOf(s.status) >= 0))
+      .sort((x, y) => x.nome.localeCompare(y.nome));
+    return { cursos, funcs, porFunc };
+  }
+  function desenharSituacao() {
+    if (!T) return;
+    $('trAviso').textContent = T.avisoDias;
+    const conta = st => T.situacao.filter(s => s.status === st).length;
+    const stat = (rot, v, sub, alerta) => '<div class="cartao stat"><div class="stat-top">' + rot + '</div><b>' + v + '</b><small' + (alerta ? ' style="color:var(--alerta)"' : '') + '>' + sub + '</small></div>';
+    $('trResumo').innerHTML = stat('Vencidos', conta('vencido'), 'refazer o treinamento', conta('vencido') > 0) + stat('Obrigatórios não feitos', conta('pendente'), 'exigidos pelo cargo', conta('pendente') > 0) +
+      stat('Vencem em até ' + T.avisoDias + ' dias', conta('vence'), 'programar a reciclagem', false) + stat('Em dia', conta('em dia') + conta('sem validade'), 'registros válidos', false);
+    const { cursos, funcs, porFunc } = linhasMatriz();
+    if (!cursos.length) { $('trMatriz').innerHTML = '<tr><td class="vazio">Nenhum treinamento registrado nem exigido ainda. Defina os obrigatórios em "Por cargo" ou registre na ficha do funcionário.</td></tr>'; return; }
+    $('trMatriz').innerHTML = '<thead><tr><th>Funcionário</th>' + cursos.map(c => '<th title="' + esc(c.nome) + '">' + esc(c.codigo) + '</th>').join('') + '</tr></thead><tbody>' +
+      funcs.map(f => '<tr><td><a href="#" data-tr-func="' + esc(f.id) + '">' + esc(f.nome) + '</a><small style="display:block;color:var(--suave)">' + esc([f.funcao, App.nomeLocal(f.local)].filter(Boolean).join(' · ')) + '</small></td>' +
+        cursos.map(c => { const s = (porFunc[String(f.id)] || {})[c.codigo];
+          return !s ? '<td class="cel"></td>' : '<td class="cel ' + CLS[s.status] + '" data-tr-func="' + esc(f.id) + '" title="' + esc(c.nome + ' — ' + s.status + (s.vencimento ? ' (vence ' + dBr(s.vencimento) + ')' : '')) + '">' +
+            (s.status === 'pendente' ? 'pendente' : dBr(s.conclusao)) + '</td>'; }).join('') + '</tr>').join('') + '</tbody>';
+  }
+  $('trMatriz').addEventListener('click', ev => {
+    const a = ev.target.closest('[data-tr-func]'); if (!a) return;
+    ev.preventDefault(); abrirFichaTreinamentos(a.dataset.trFunc);
+  });
+  $('trExcel').onclick = () => {
+    const { cursos, funcs, porFunc } = linhasMatriz();
+    baixarExcel('Treinamentos - situacao', ['Funcionário', 'Cargo', 'Local'].concat(cursos.map(c => c.codigo + ' — ' + c.nome)),
+      funcs.map(f => [f.nome, f.funcao || '', App.nomeLocal(f.local)].concat(cursos.map(c => { const s = (porFunc[String(f.id)] || {})[c.codigo];
+        return !s ? '' : s.status === 'pendente' ? 'PENDENTE' : dBr(s.conclusao) + (s.vencimento ? ' (vence ' + dBr(s.vencimento) + ')' : '') + (s.status === 'vencido' ? ' VENCIDO' : ''); }))));
+  };
+
+  /* ---------- Catálogo ---------- */
+  function desenharCatalogo() {
+    $('trNovoCurso').classList.toggle('escondido', !App.base.pode.cadastros);
+    $('trCatalogo').innerHTML = T.catalogo.length ? T.catalogo.map(c => '<div class="lista-item"' + (App.base.pode.cadastros ? ' data-tr-curso="' + esc(c.codigo) + '"' : ' style="cursor:default"') + '><div style="min-width:0"><b>' +
+      esc(c.codigo) + ' — ' + esc(c.nome) + '</b>' + (c.ativo ? '' : ' <span class="chip">inativo</span>') + '<small>' + esc(c.nr) + ' · ' +
+      (c.validade ? 'validade ' + c.validade + ' dias' : '<span style="color:var(--alerta)">sem validade</span>') + (c.carga ? ' · ' + esc(c.carga) : '') + (c.obs ? ' · ' + esc(c.obs) : '') + '</small></div></div>').join('')
+      : '<div class="vazio">Nenhum treinamento no catálogo.</div>';
+  }
+  $('trCatalogo').addEventListener('click', ev => { const c = ev.target.closest('[data-tr-curso]'); if (c) formCurso(T.catalogo.find(x => x.codigo === c.dataset.trCurso)); });
+  $('trNovoCurso').onclick = () => formCurso(null);
+  function formCurso(c) {
+    const novo = !c; c = c || { ativo: true };
+    abrirDialogo('<h2>' + (novo ? 'Novo treinamento' : 'Treinamento ' + esc(c.codigo)) + '</h2>' +
+      '<div class="linha"><div>' + campo('tcCod', 'Código', c.codigo || '', novo ? 'placeholder="ex.: NR10"' : 'disabled') + '</div><div>' + campo('tcNr', 'NR', c.nr || '') + '</div></div>' +
+      campo('tcNome', 'Nome do treinamento', c.nome || '') +
+      '<div class="linha"><div>' + campo('tcVal', 'Validade (dias) — em branco = sem validade', c.validade || '', 'type="number" min="1"') + '</div><div>' + campo('tcCarga', 'Carga horária padrão', c.carga || '', 'placeholder="ex.: 08h00min"') + '</div></div>' +
+      campo('tcObs', 'Observação (origem da validade, exigência…)', c.obs || '') +
+      '<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="tcAtivo" style="width:auto"' + (c.ativo ? ' checked' : '') + '> Ativo</label>' + botoes);
+    $('fSalvar').onclick = async () => {
+      await executar('treinSalvarCurso', [{ novo: novo, codigo: $('tcCod').value, nr: $('tcNr').value, nome: $('tcNome').value, validade: $('tcVal').value,
+        carga: $('tcCarga').value, obs: $('tcObs').value, ativo: $('tcAtivo').checked }], 'Catálogo atualizado', BT);
+      fecharDialogo();
+    };
+  }
+
+  /* ---------- Obrigatórios por cargo ---------- */
+  function desenharCargos() {
+    const ativos = T.catalogo.filter(c => c.ativo);
+    $('trCargos').innerHTML = T.cargos.length ? T.cargos.map(c => {
+      const obr = T.porCargo[c.cargo] || [];
+      return '<div class="lista-item"' + (App.base.pode.cadastros ? ' data-tr-cargo="' + esc(c.cargo) + '"' : ' style="cursor:default"') + '><div style="min-width:0"><b>' + esc(c.cargo) + '</b>' +
+        '<small>' + c.ativos + ' funcionário(s) ativo(s) · ' + (obr.length ? 'obrigatórios: ' + obr.map(esc).join(', ') : '<span style="color:var(--alerta)">nenhum obrigatório definido</span>') + '</small></div></div>';
+    }).join('') : '<div class="vazio">Nenhum cargo ainda (os cargos chegam com o cadastro dos funcionários).</div>';
+    $('trCargos').dataset.n = ativos.length;
+  }
+  $('trCargos').addEventListener('click', ev => {
+    const c = ev.target.closest('[data-tr-cargo]'); if (!c) return;
+    const cargo = c.dataset.trCargo, obr = T.porCargo[cargo] || [];
+    abrirDialogo('<h2>Obrigatórios — ' + esc(cargo) + '</h2><div class="tr-cargos">' + T.catalogo.filter(x => x.ativo).map(x => '<label><input type="checkbox" value="' + esc(x.codigo) + '"' +
+      (obr.indexOf(x.codigo) >= 0 ? ' checked' : '') + '> <span><b>' + esc(x.codigo) + '</b> — ' + esc(x.nome) + '</span></label>').join('') + '</div>' + botoes);
+    $('fSalvar').onclick = async () => {
+      const cods = Array.from(document.querySelectorAll('.tr-cargos input:checked')).map(i => i.value);
+      await executar('treinSalvarCargo', [cargo, cods], 'Obrigatórios do cargo salvos', BT.concat(['resumo']));
+      fecharDialogo();
+    };
+  });
 })();
 </script>
 

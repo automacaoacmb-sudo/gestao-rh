@@ -1223,13 +1223,13 @@ const TELA_PAI = { 'epi-entrada': 'epi-inicio', 'epi-transferir': 'epi-inicio', 
 /* Título, subtítulo e "seção" de cada tela (cabeçalho da página e caminho no topo). */
 const TELAS = {
   home: ['Painel administrativo', 'Visão geral', 'Acompanhamento das rotinas de RH e operação.'],
-  gerais: ['Base do sistema', 'Cadastros gerais', 'Informações compartilhadas entre os módulos.'],
+  gerais: ['Configurações', 'Cadastros gerais', 'Informações compartilhadas entre os módulos.'],
   pendencias: ['Controle', 'Pendências', 'O que falta nos funcionários — calculado sozinho, com a correção em um clique.'],
   funcionario: ['Funcionários', 'Ficha do funcionário', 'Resumo, linha do tempo e documentos do funcionário.'],
   funcionarios: ['Pessoas', 'Funcionários', 'Ativos e inativos; clique para ver o histórico completo e os documentos.'],
   assinaturas: ['Documentos', 'Assinaturas', 'Pendências por local de trabalho e links fixos de assinatura.'],
-  usuarios: ['Administração', 'Usuários', 'Quem acessa o sistema e o que cada um pode fazer.'],
-  modelos: ['Administração', 'Modelos de documentos', 'Versões dos textos usados nos lançamentos.'],
+  usuarios: ['Configurações', 'Usuários', 'Quem acessa o sistema e o que cada um pode fazer.'],
+  modelos: ['Configurações', 'Modelos de documentos', 'Versões dos textos usados nos lançamentos.'],
   senha: ['Minha conta', 'Trocar senha', ''],
   login: ['', 'Entrar', ''],
   'epi-inicio': ['EPIs', 'Estoque', 'Saldos por local, transferência para fazenda e importação de NF.'],
@@ -1255,16 +1255,17 @@ const Menu = {
   abertos: (() => { try { return JSON.parse(localStorage.getItem('rh-menu-grupos') || '[]'); } catch (e) { return []; } })(),
   estrutura() {
     const B = App.base, temMod = id => B.modulos.some(m => m.id === id);
-    const e = [{ sec: 'Principal' }, { alvo: 'home', ico: '⌂', rot: 'Visão geral' },
+    const e = [{ alvo: 'home', ico: '⌂', rot: 'Visão geral' },
       { alvo: 'pendencias', ico: '⚑', rot: 'Pendências', contador: (B.pendencias || {}).vermelhas || 0 }, { alvo: 'funcionarios', ico: '☺', rot: 'Funcionários' }];
     if (temMod('epi')) e.push({ grupo: 'epi', ico: '▣', rot: 'EPIs', itens: [['epi-entregar', 'Lançar'], ['epi-inicio', 'Estoque'], ['epi-historico', 'Histórico e fichas']] });
     if (temMod('dorm')) e.push({ grupo: 'dorm', ico: '▥', rot: 'Moradia', itens: [['dorm-entrada', 'Lançar'], ['dorm-painel', 'Ocupação'], ['dorm-historico', 'Histórico']] });
     if (temMod('trein')) e.push({ grupo: 'trein', ico: '🎓', rot: 'Treinamentos', itens: [['trein-situacao', 'Situação'], ['trein-catalogo', 'Catálogo'], ['trein-cargos', 'Obrigatórios por cargo']] });
     e.push({ alvo: 'assinaturas', ico: '✍', rot: 'Assinaturas', contador: B.assinaturasPendentes });
-    if (B.pode.cadastros || B.master) e.push({ sec: 'Gestão' });
-    if (B.pode.cadastros) e.push({ grupo: 'gerais', ico: '▤', rot: 'Cadastros gerais', itens: [['gerais:funcionarios', 'Funcionários'], ['gerais:locais', 'Locais de trabalho'],
-      ['gerais:empregadores', 'Empregadores'], ['gerais:ambientes', 'Ambientes']] });
-    if (B.master) e.push({ alvo: 'modelos', ico: '▧', rot: 'Modelos de documentos' }, { alvo: 'usuarios', ico: '♙', rot: 'Usuários' });
+    // Configurações (mexe-se pouco): um grupo só, com o que o usuário pode ver
+    const conf = [];
+    if (B.pode.cadastros) conf.push(['gerais', 'Cadastros gerais']);
+    if (B.master) conf.push(['modelos', 'Modelos de documentos'], ['usuarios', 'Usuários']);
+    if (conf.length) e.push({ grupo: 'config', ico: '⚙', rot: 'Configurações', itens: conf });
     return e;
   },
   desenhar() {
@@ -1280,7 +1281,7 @@ const Menu = {
   },
   /** Destaca o item da tela atual e abre o grupo dele. */
   marcar() {
-    const alvo = App.atual === 'gerais' ? 'gerais:' + gAtual : App.atual === 'funcionario' ? 'funcionarios' : TELA_PAI[App.atual] || App.atual;
+    const alvo = App.atual === 'gerais' ? 'gerais' : App.atual === 'funcionario' ? 'funcionarios' : TELA_PAI[App.atual] || App.atual;
     document.querySelectorAll('#menuLateral [data-alvo]').forEach(b => b.classList.toggle('ativo', b.dataset.alvo === alvo));
     document.querySelectorAll('#menuLateral .grupo').forEach(g => {
       const tem = !!g.querySelector('[data-alvo="' + alvo + '"]');
@@ -1300,6 +1301,7 @@ const Menu = {
 async function irPara(alvo) {
   document.body.classList.remove('menu-aberto');
   if (alvo === 'home') return App.mostrar('home');
+  if (alvo === 'gerais') return App.mostrar('gerais'); // Configurações → Cadastros gerais (abre na última aba usada)
   if (alvo === 'assinaturas') return abrirAssinaturas();
   if (alvo === 'pendencias') return abrirPendencias();
   if (alvo === 'funcionarios') return abrirFuncionarios();

@@ -579,6 +579,8 @@ function criarPadAssinatura(caixa) {
 <section class="tela escondido" id="tela-epi-entrada">
   <div class="cartao">
     <h2>Entrada no escritório</h2>
+    <div id="agro1Box"></div>
+    <input type="hidden" id="entAgro1">
     <label>Tem o XML da nota? (opcional)</label>
     <input type="file" id="xmlNota" accept=".xml,text/xml">
     <div id="avisoNota"></div>
@@ -1067,6 +1069,9 @@ const App = {
         h += stat('epi-inicio', 'EPI — atenção', '▣', alertas, partes.join(' · ') || 'estoque, trocas e CAs em dia', alertas > 0);
       }
       if (temMod('dorm')) h += stat('dorm-painel', 'Ocupação dos alojamentos', '▥', pct(ocup, vagas), ocup + ' de ' + vagas + ' vagas · ' + B.ambientes.ocupacoes.filter(o => o.tipo === 'Casa').length + ' em casas');
+      const G = P.agro1;
+      h += stat('pendencias', 'Leitura do Agro1', '⇄', G ? G.em.slice(0, 5) : '—', G ? (G.novos + ' novo(s) · ' + G.alterados + ' alterado(s) · ' + G.conferir + ' para conferir' +
+        (G.notas ? ' · ' + G.notas + ' nota(s) de EPI' : '') + (G.dias >= 2 ? ' · sem leitura há ' + G.dias + ' dias' : '')) : 'integração ainda não ligada', !!G && (G.dias >= 2 || G.conferir > 0));
       h += stat('pendencias', 'Termo de adesão', '✎', P.adesao.sem, P.adesao.sem ? 'funcionário(s) sem termo' + (P.adesao.papel ? ' · ' + P.adesao.papel + ' sem o papel arquivado' : '') :
         P.adesao.papel ? P.adesao.papel + ' sem o papel arquivado' : 'nenhum pendente', P.adesao.sem + P.adesao.papel > 0);
     } else {
@@ -1268,7 +1273,9 @@ function linhaPendencia(p, naFicha) {
   const b = (acao, rot, sec) => '<button class="btn ' + (sec ? 'sec ' : '') + 'pequeno" data-pe="' + acao + '" data-chave="' + esc(p.chave) + '">' + rot + '</button>';
   const acoes = { kit: b('kit', 'Entregar kit'), troca: b('troca', 'Entregar'), desligado: naFicha ? '' : b('ficha', 'Abrir ficha'), assinatura: naFicha ? '' : b('ficha', 'Abrir ficha'),
     moradia: b('alocar', 'Alocar') + b('fora', 'Mora fora', true), celular: b('editar', 'Cadastrar celular'), admissao: b('editar', 'Completar cadastro'), funcaoSemKit: b('kit-def', 'Definir kit'),
-    adesao: b('ref', 'Colher'), adesaoPapel: naFicha ? '' : b('ficha', 'Abrir ficha') }[p.tipo] || '';
+    adesao: b('ref', 'Colher'), adesaoPapel: naFicha ? '' : b('ficha', 'Abrir ficha'),
+    agro1: (String(p.opcoes || '').indexOf('ativo') >= 0 ? b('agro1-Ativo', 'Está ativo') : '') + (String(p.opcoes || '').indexOf('inativo') >= 0 ? b('agro1-Inativo', 'Está inativo', true) : '') +
+      b('agro1-Ignorar', 'Ignorar', true) }[p.tipo] || '';
   return '<div class="lista-item" style="cursor:default"><div style="flex:1;min-width:0">' + (p.nivel === 'vermelho' ? '🔴 ' : '🟡 ') + '<b>' + esc(p.titulo) + '</b>' +
     (naFicha || !p.funcionario ? '' : ' — ' + esc(p.funcionario)) + '<small>' + esc(p.detalhe) + (p.local && !naFicha ? ' · ' + esc(App.nomeLocal(p.local)) : '') + '</small></div>' +
     '<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">' + acoes + b('dispensar', 'Dispensar', true) + '</div></div>';
@@ -1308,6 +1315,12 @@ document.addEventListener('click', async ev => {
   if (!p) return;
   const f = App.base.funcionarios.find(x => String(x.id) === String(p.funcId));
   const acao = b.dataset.pe;
+  if (acao.indexOf('agro1-') === 0) {
+    const dec = acao.slice(6);
+    const x = await executar('agro1ResolverConferencia', [p.agro1, dec], dec === 'Ignorar' ? 'Ignorado' : 'Aplicado: ' + dec.toLowerCase(), ['base']);
+    if (x && x.aviso) toast(x.aviso);
+    return recarregarPendencias();
+  }
   if (acao === 'ficha') return abrirFuncionario(p.funcId);
   if (acao === 'editar' || acao === 'alocar') return formFunc(f);
   if (acao === 'kit') return App.modulos.epi.prepararEntrega(f.id, f.local, { kit: true });
@@ -2099,6 +2112,7 @@ function formLocal(l) {
   function aplicar(dados) {
     E = dados;
     montarSelects();
+    desenharAgro1Notas();
     desenharInicio();
     desenharCadastro();
   }
@@ -2356,6 +2370,46 @@ function formLocal(l) {
   }
   $('trMais').onclick = novoItemTransf;
 
+  /* ---------- Notas de compra de EPI vindas do Agro1 (integração) ---------- */
+  function desenharAgro1Notas() {
+    const L = (E && E.agro1Notas) || [];
+    $('agro1Box').innerHTML = !L.length ? '' : '<div class="aviso neutro"><b>Notas do Agro1 aguardando conferência (' + L.length + ')</b>' +
+      '<small style="display:block;margin-bottom:6px">Compras de EPI lidas do Agro1. Confira, ligue cada produto ao EPI (só na primeira vez) e lance a entrada.</small>' +
+      L.map(n => '<div class="lista-item" style="cursor:default"><div style="min-width:0"><b>NF ' + esc(n.numero) + '</b> · ' + esc(dataBr(n.data)) + '<small>' + esc(n.fornecedor) + ' · ' +
+        n.itens + ' item(ns) · ' + fmtMoeda(n.valor) + '</small></div><div style="display:flex;gap:6px"><button class="btn pequeno" data-agro1="' + esc(n.id) + '">Conferir e lançar</button>' +
+        '<button class="btn sec pequeno" data-agro1-ignorar="' + esc(n.id) + '">Ignorar</button></div></div>').join('') + '</div>';
+  }
+  const fmtMoeda = v => 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  $('agro1Box').addEventListener('click', async ev => {
+    const c = ev.target.closest('[data-agro1]'), ig = ev.target.closest('[data-agro1-ignorar]');
+    if (ig) {
+      const motivo = prompt('Ignorar esta nota do Agro1 (não vira entrada).\nInforme o motivo:', 'EPI não controlado');
+      if (!motivo) return;
+      await executar('agro1NotaIgnorar', [ig.dataset.agro1Ignorar, motivo], 'Nota ignorada', BE);
+      return;
+    }
+    if (!c) return;
+    const r = await executar('agro1NotaPreparar', [c.dataset.agro1]);
+    preencherComNota(r, 'Nota do Agro1');
+    $('entAgro1').value = r.agro1Id;
+    $('entObs').value = 'Nota do Agro1' + (r.operacao ? ' (' + r.operacao + ')' : '');
+  });
+
+  /** Preenche a tela de entrada com uma nota (XML ou Agro1). */
+  function preencherComNota(r, origem) {
+    if (r.data) $('entData').value = r.data;
+    $('entNota').value = r.numero; $('entFornecedor').value = r.fornecedor; $('entCnpj').value = r.cnpj; $('entChave').value = r.chave;
+    $('entItens').innerHTML = '';
+    r.itens.forEach(i => novoItemEntrada(i));
+    const semEpi = r.itens.filter(i => !i.epiId).length;
+    $('avisoNota').innerHTML =
+      (r.aviso ? '<div class="aviso erro">' + esc(r.aviso) + '</div>' : '') +
+      '<div class="aviso ok">' + esc(origem || 'Nota') + ' ' + esc(r.numero) + ' de ' + esc(dataBr(r.data)) + ' lida: ' + r.itens.length + ' item(ns).' +
+      (semEpi ? ' Escolha o EPI de ' + semEpi + ' item(ns) — o sistema lembra na próxima nota.' : '') +
+      ' Confira a quantidade (se veio em caixa, ajuste para unidades). Itens que não são EPI: toque em "remover".</div>';
+    $('entNota').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
   /* ---------- Leitura do XML da nota ---------- */
   $('xmlNota').onchange = async ev => {
     const arq = ev.target.files[0];
@@ -2376,15 +2430,8 @@ function formLocal(l) {
         }))
       };
       const r = await executar('epiPrepararNota', [nota]);
-      $('entNota').value = r.numero; $('entFornecedor').value = r.fornecedor; $('entCnpj').value = r.cnpj; $('entChave').value = r.chave;
-      $('entItens').innerHTML = '';
-      r.itens.forEach(i => novoItemEntrada(i));
-      const semEpi = r.itens.filter(i => !i.epiId).length;
-      $('avisoNota').innerHTML =
-        (r.aviso ? '<div class="aviso erro">' + esc(r.aviso) + '</div>' : '') +
-        '<div class="aviso ok">Nota ' + esc(r.numero) + ' de ' + esc(dataBr(r.data)) + ' lida: ' + r.itens.length + ' item(ns).' +
-        (semEpi ? ' Escolha o EPI de ' + semEpi + ' item(ns) — o sistema lembra na próxima nota deste fornecedor.' : '') +
-        ' Itens que não são EPI: toque em "remover".</div>';
+      $('entAgro1').value = '';
+      preencherComNota(r, 'Nota');
     } catch (e) {
       if (!/Acesso/.test(e.message)) $('avisoNota').innerHTML = '<div class="aviso erro">' + esc(e.message) + '</div>';
     }
@@ -2402,9 +2449,9 @@ function formLocal(l) {
 
   $('entSalvar').onclick = async () => {
     const dados = { data: $('entData').value, nota: $('entNota').value, fornecedor: $('entFornecedor').value, cnpj: $('entCnpj').value,
-      chaveNfe: $('entChave').value, obs: $('entObs').value, itens: lerItens('entItens') };
+      chaveNfe: $('entChave').value, obs: $('entObs').value, itens: lerItens('entItens'), agro1Nota: $('entAgro1').value };
     const r = await executar('epiRegistrarEntrada', [dados], '', BE);
-    ['entNota', 'entFornecedor', 'entCnpj', 'entChave', 'entObs'].forEach(id => { $(id).value = ''; });
+    ['entNota', 'entFornecedor', 'entCnpj', 'entChave', 'entObs', 'entAgro1'].forEach(id => { $(id).value = ''; });
     $('entItens').innerHTML = ''; $('avisoNota').innerHTML = '';
     novoItemEntrada();
     toast('Entrada lançada (documento ' + r.documento + ')');

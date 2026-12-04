@@ -841,12 +841,13 @@ function criarPadAssinatura(caixa) {
 </style>
 
 <nav class="nav-modulo escondido" data-modulo="trein">
-  <button data-tela="situacao"><b>▦</b>Situação</button>
-  <button data-tela="catalogo"><b>☰</b>Catálogo</button>
-  <button data-tela="cargos"><b>♙</b>Por cargo</button>
+  <button data-tela="situacao"><b>🎓</b>Treinamentos</button>
+  <button data-tela="visitas"><b>📅</b>Visitas</button>
+  <button data-tela="laudos"><b>📄</b>Laudos</button>
 </nav>
 
 <section class="tela escondido" id="tela-trein-situacao">
+  <div class="epi-acoes"><span style="flex:1"></span><button class="btn sec pequeno" type="button" data-tr-ir="catalogo">⚙ Catálogo e cargos</button></div>
   <div class="resumo" id="trResumo"></div>
   <div class="cartao">
     <div class="linha" style="align-items:end">
@@ -862,6 +863,8 @@ function criarPadAssinatura(caixa) {
 </section>
 
 <section class="tela escondido" id="tela-trein-catalogo">
+  <div class="epi-acoes"><button class="btn sec pequeno" type="button" data-tr-ir="situacao">✕ Fechar</button></div>
+  <div class="sub"><button type="button" data-tr-ir="catalogo" class="ativo">Catálogo de treinamentos</button><button type="button" data-tr-ir="cargos">Obrigatórios por cargo</button></div>
   <div class="cartao">
     <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><h2 style="margin:0">Catálogo de treinamentos</h2><button class="btn" id="trNovoCurso">+ Novo treinamento</button></div>
     <p style="color:var(--suave);font-size:14px;margin:6px 0">A validade (em dias) vale para todos: mudou a exigência, ajuste aqui e todos os vencimentos se atualizam. Em branco = sem validade (não gera alerta).</p>
@@ -870,11 +873,34 @@ function criarPadAssinatura(caixa) {
 </section>
 
 <section class="tela escondido" id="tela-trein-cargos">
+  <div class="epi-acoes"><button class="btn sec pequeno" type="button" data-tr-ir="situacao">✕ Fechar</button></div>
+  <div class="sub"><button type="button" data-tr-ir="catalogo">Catálogo de treinamentos</button><button type="button" data-tr-ir="cargos" class="ativo">Obrigatórios por cargo</button></div>
   <div class="cartao">
     <h2>Treinamentos obrigatórios por cargo</h2>
     <p style="color:var(--suave);font-size:14px;margin:6px 0">O cargo vem do cadastro do funcionário (Agro1). Quem tem o cargo e não fez um obrigatório aparece em Pendências.</p>
     <div id="trCargos"></div>
   </div>
+</section>
+
+<section class="tela escondido" id="tela-trein-visitas">
+  <div class="epi-acoes"><span style="flex:1"></span><button class="btn pequeno" type="button" id="svNova">+ Agendar visita</button></div>
+  <div class="cartao">
+    <div class="linha">
+      <div><label>Fazenda</label><select id="svLocal"></select></div>
+      <div><label>Mostrar</label><select id="svFiltro"><option value="">Todas</option><option>Agendada</option><option>Realizada</option><option>Cancelada</option></select></div>
+    </div>
+    <h3>Próximas visitas</h3><div id="svProximas"></div>
+    <h3>Anteriores</h3><div id="svAnteriores"></div>
+  </div>
+</section>
+
+<section class="tela escondido" id="tela-trein-laudos">
+  <div class="epi-acoes"><span style="flex:1"></span><button class="btn pequeno" type="button" id="slNovo">+ Subir laudo</button></div>
+  <div class="cartao">
+    <div class="linha"><div><label>Fazenda</label><select id="slLocal"></select></div><div></div></div>
+    <p style="color:var(--suave);font-size:13px;margin:6px 0 0">Cada fazenda tem os seus laudos. Validade: <b id="slValidade">365</b> dias a partir da data de assinatura; aviso 60 dias antes.</p>
+  </div>
+  <div id="slGrade"></div>
 </section>
 
 </main>
@@ -1155,9 +1181,10 @@ const App = {
         h += stat('epi-inicio', 'EPI — atenção', '▣', alertas, partes.join(' · ') || 'estoque, trocas e CAs em dia', alertas > 0);
       }
       if (temMod('dorm')) h += stat('dorm-painel', 'Ocupação dos alojamentos', '▥', pct(ocup, vagas), ocup + ' de ' + vagas + ' vagas · ' + B.ambientes.ocupacoes.filter(o => o.tipo === 'Casa').length + ' em casas');
-      if (P.trein && temMod('trein')) h += stat('trein-situacao', 'Treinamentos', '🎓', P.trein.vencidos + P.trein.pendentes,
-        (P.trein.vencidos ? P.trein.vencidos + ' vencido(s) · ' : '') + (P.trein.pendentes ? P.trein.pendentes + ' obrigatório(s) não feito(s) · ' : '') + P.trein.vence + ' vencem em 60 dias',
-        P.trein.vencidos + P.trein.pendentes > 0);
+      if (P.trein && temMod('trein')) h += stat('trein-situacao', 'SST', '🦺', P.trein.vencidos + P.trein.pendentes + P.trein.laudosVencidos,
+        [P.trein.vencidos ? P.trein.vencidos + ' treinamento(s) vencido(s)' : '', P.trein.pendentes ? P.trein.pendentes + ' obrigatório(s) não feito(s)' : '',
+          P.trein.laudosVencidos ? P.trein.laudosVencidos + ' laudo(s) vencido(s)' : '', P.trein.visitas ? P.trein.visitas + ' aviso(s) de visita' : ''].filter(Boolean).join(' · ') || 'tudo em dia',
+        P.trein.vencidos + P.trein.pendentes + P.trein.laudosVencidos > 0);
       const G = P.agro1;
       h += stat('pendencias', 'Leitura do Agro1', '⇄', G ? G.em.slice(0, 5) : '—', G ? (G.novos + ' novo(s) · ' + G.alterados + ' alterado(s) · ' + G.conferir + ' para conferir' +
         (G.notas ? ' · ' + G.notas + ' nota(s) de EPI' : '') + (G.dias >= 2 ? ' · sem leitura há ' + G.dias + ' dias' : '')) : 'integração ainda não ligada', !!G && (G.dias >= 2 || G.conferir > 0));
@@ -1229,7 +1256,7 @@ $('voltar').onclick = () => irPara(App.telaInicial()); // os dados já chegam ju
 
 /* Telas que ficam "dentro" de outra (o menu marca a de fora). */
 const TELA_PAI = { 'epi-entrada': 'epi-inicio', 'epi-transferir': 'epi-inicio', 'epi-cadastros': 'epi-inicio', 'epi-fichas': 'epi-historico',
-  'dorm-saida': 'dorm-entrada', 'dorm-itens': 'dorm-entrada', 'dorm-cadastros': 'dorm-painel' };
+  'dorm-saida': 'dorm-entrada', 'dorm-itens': 'dorm-entrada', 'dorm-cadastros': 'dorm-painel', 'trein-catalogo': 'trein-situacao', 'trein-cargos': 'trein-situacao' };
 
 /* ===== Busca rápida de funcionário (topo da tela; Ctrl+K) ===== */
 const BuscaFunc = {
@@ -1287,9 +1314,11 @@ const TELAS = {
   'epi-fichas': ['EPIs', 'Histórico e fichas', 'Ficha de EPI de cada funcionário em PDF, por ano.'],
   'epi-cadastros': ['EPIs', 'Estoque', 'Cadastros: EPIs (um por tamanho), CAs e kits por função.'],
   'dorm-painel': ['Moradia', 'Ocupação', 'Casas e vagas dos alojamentos por fazenda.'],
-  'trein-situacao': ['Treinamentos', 'Situação dos treinamentos', 'Quem está em dia, vencendo, vencido ou sem o obrigatório do cargo.'],
-  'trein-catalogo': ['Treinamentos', 'Catálogo de treinamentos', 'Cursos de SST e a validade de cada um.'],
-  'trein-cargos': ['Treinamentos', 'Obrigatórios por cargo', 'Quais treinamentos cada cargo exige.'],
+  'trein-situacao': ['SST', 'Treinamentos', 'Quem está em dia, vencendo, vencido ou sem o obrigatório do cargo.'],
+  'trein-catalogo': ['SST', 'Treinamentos', 'Catálogo de treinamentos: cursos e a validade de cada um.'],
+  'trein-cargos': ['SST', 'Treinamentos', 'Treinamentos obrigatórios de cada cargo.'],
+  'trein-visitas': ['SST', 'Visitas técnicas', 'Agenda do técnico nas fazendas, com o relatório de cada visita.'],
+  'trein-laudos': ['SST', 'Laudos', 'PGRTR, LTCAT, PCMSO, LI e LP de cada fazenda, com validade.'],
   'dorm-entrada': ['Moradia', 'Lançar', 'Entrada de morador: casa ou vaga de alojamento, com termo para assinatura.'],
   'dorm-saida': ['Moradia', 'Lançar', 'Saída de morador, com a devolução dos itens.'],
   'dorm-itens': ['Moradia', 'Lançar', 'Entrega ou devolução de itens ao morador, com assinatura.'],
@@ -1306,7 +1335,7 @@ const Menu = {
       { alvo: 'pendencias', ico: '⚑', rot: 'Pendências', contador: (B.pendencias || {}).vermelhas || 0 }, { alvo: 'assinaturas', ico: '✍', rot: 'Assinaturas', contador: B.assinaturasPendentes }];
     if (temMod('epi')) e.push({ grupo: 'epi', ico: '▣', rot: 'EPIs', itens: [['epi-entregar', 'Lançar'], ['epi-inicio', 'Estoque'], ['epi-historico', 'Histórico e fichas']] });
     if (temMod('dorm')) e.push({ grupo: 'dorm', ico: '▥', rot: 'Moradia', itens: [['dorm-entrada', 'Lançar'], ['dorm-painel', 'Ocupação'], ['dorm-historico', 'Histórico']] });
-    if (temMod('trein')) e.push({ grupo: 'trein', ico: '🎓', rot: 'Treinamentos', itens: [['trein-situacao', 'Situação'], ['trein-catalogo', 'Catálogo'], ['trein-cargos', 'Obrigatórios por cargo']] });
+    if (temMod('trein')) e.push({ grupo: 'trein', ico: '🦺', rot: 'SST', itens: [['trein-situacao', 'Treinamentos'], ['trein-visitas', 'Visitas técnicas'], ['trein-laudos', 'Laudos']] });
     e.push({ alvo: 'funcionarios', ico: '☺', rot: 'Funcionários' }); // base do arquivo; no dia a dia não precisa estar no topo
     // Configurações (mexe-se pouco): um grupo só, com o que o usuário pode ver
     const conf = [];
@@ -1409,7 +1438,7 @@ function linhaPendencia(p, naFicha) {
   const acoes = { kit: b('kit', 'Entregar kit'), troca: b('troca', 'Entregar'), desligado: naFicha ? '' : b('ficha', 'Abrir ficha'), assinatura: naFicha ? '' : b('ficha', 'Abrir ficha'),
     moradia: b('alocar', 'Alocar') + b('fora', 'Mora fora', true), celular: b('editar', 'Cadastrar celular'), admissao: b('editar', 'Completar cadastro'), funcaoSemKit: b('kit-def', 'Definir kit'),
     adesao: b('ref', 'Colher'), adesaoPapel: naFicha ? '' : b('ficha', 'Abrir ficha'),
-    trein: b('trein', 'Registrar'),
+    trein: b('trein', 'Registrar'), sstVisita: b('sstVisita', 'Abrir visita'), sstLaudo: b('sstLaudo', 'Subir laudo'),
     agro1: (String(p.opcoes || '').indexOf('ativo') >= 0 ? b('agro1-Ativo', 'Está ativo') : '') + (String(p.opcoes || '').indexOf('inativo') >= 0 ? b('agro1-Inativo', 'Está inativo', true) : '') +
       b('agro1-Ignorar', 'Ignorar', true) }[p.tipo] || '';
   return '<div class="lista-item" style="cursor:default"><div style="flex:1;min-width:0">' + (p.nivel === 'vermelho' ? '🔴 ' : '🟡 ') + '<b>' + esc(p.titulo) + '</b>' +
@@ -1452,6 +1481,8 @@ document.addEventListener('click', async ev => {
   const f = App.base.funcionarios.find(x => String(x.id) === String(p.funcId));
   const acao = b.dataset.pe;
   if (acao === 'trein') return abrirFichaTreinamentos(p.funcId);
+  if (acao === 'sstVisita') { await irPara('trein-visitas'); return App.modulos.trein.abrirVisita(p.ref); }
+  if (acao === 'sstLaudo') { await irPara('trein-laudos'); const x = String(p.ref).split('|'); return App.modulos.trein.novoLaudo(x[0], x[1]); }
   if (acao.indexOf('agro1-') === 0) {
     const dec = acao.slice(6);
     const x = await executar('agro1ResolverConferencia', [p.agro1, dec], dec === 'Ignorar' ? 'Ignorado' : 'Aplicado: ' + dec.toLowerCase(), ['base']);
@@ -3303,6 +3334,9 @@ function formLocal(l) {
       ir('situacao');
     },
     aplicar: aplicar,
+    ir: t => ir(t),
+    abrirVisita: id => { const v = T && T.sst.visitas.find(x => x.id === id); if (v) formVisita(v); },
+    novoLaudo: (local, tipo) => formLaudo(local, tipo),
     aoMudarBase() { if (T) montarSelects(); },
     catalogo: () => (T ? T.catalogo : []),
     async garantir() { if (!T) aplicar(await executar('treinCarregar')); return T; }
@@ -3312,13 +3346,22 @@ function formLocal(l) {
     T = dados;
     montarSelects();
     desenharSituacao(); desenharCatalogo(); desenharCargos();
+    if (App.atual === 'trein-visitas') desenharVisitas();
+    if (App.atual === 'trein-laudos') desenharLaudos();
   }
-  function ir(tela) { App.mostrar('trein-' + tela, 'Treinamentos'); }
+  function ir(tela) {
+    App.mostrar('trein-' + tela, 'SST');
+    if (tela === 'visitas') desenharVisitas();
+    if (tela === 'laudos') desenharLaudos();
+  }
   document.querySelectorAll('nav[data-modulo="trein"] button').forEach(b => b.onclick = () => ir(b.dataset.tela));
+  document.addEventListener('click', ev => { const b = ev.target.closest('[data-tr-ir]'); if (b) ir(b.dataset.trIr); });
   function montarSelects() {
-    const v = $('trLocal').value;
-    $('trLocal').innerHTML = '<option value="">Todos</option>' + App.base.locais.filter(l => l.ativo).map(l => '<option value="' + l.id + '">' + esc(l.nome) + '</option>').join('');
-    $('trLocal').value = v;
+    ['trLocal', 'svLocal', 'slLocal'].forEach(id => {
+      const v = $(id).value;
+      $(id).innerHTML = '<option value="">Todas</option>' + App.base.locais.filter(l => l.ativo).map(l => '<option value="' + l.id + '">' + esc(l.nome) + '</option>').join('');
+      $(id).value = v;
+    });
   }
 
   /* ---------- Situação: matriz funcionário × treinamento ---------- */
@@ -3406,6 +3449,121 @@ function formLocal(l) {
       fecharDialogo();
     };
   });
+
+  /* ---------- SST: visitas técnicas ---------- */
+  const fazOps = sel => App.base.locais.filter(l => l.ativo).map(l => '<option value="' + l.id + '"' + (l.id === sel ? ' selected' : '') + '>' + esc(l.nome) + '</option>').join('');
+  const lerArq = arq => new Promise((ok, erro) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = erro; r.readAsDataURL(arq); });
+  async function arquivoDe(input) {
+    const a = $(input).files[0]; if (!a) return null;
+    if (a.size > 10 * 1024 * 1024) { toast('Arquivo maior que 10 MB'); throw new Error('grande'); }
+    return { nome: a.name, mime: a.type, b64: await lerArq(a) };
+  }
+  ['svLocal', 'svFiltro'].forEach(id => { $(id).onchange = desenharVisitas; });
+  function linhaVisita(v) {
+    const chip = { Agendada: 'vencendo', Realizada: 'valido', Cancelada: '' }[v.situacao] || '';
+    return '<div class="lista-item" data-sv="' + esc(v.id) + '"><div style="min-width:0"><b>' + dBr(v.data) + ' · ' + esc(App.nomeLocal(v.local)) + '</b> <span class="chip ' + chip + '">' + esc(v.situacao.toLowerCase()) + '</span>' +
+      (v.situacao === 'Realizada' && !v.relatorio ? ' <span class="chip vencendo">sem relatório</span>' : '') +
+      '<small>' + esc([v.motivo, v.tecnico, v.descricao].filter(Boolean).join(' · ')) + '</small></div>' +
+      (v.relatorio ? '<div><a class="btn sec pequeno" target="_blank" rel="noopener" href="' + esc(v.relatorio) + '">Relatório</a></div>' : '') + '</div>';
+  }
+  function desenharVisitas() {
+    if (!T) return;
+    const loc = $('svLocal').value, fil = $('svFiltro').value, hoje = App.base.hoje;
+    const L = T.sst.visitas.filter(v => (!loc || v.local === loc) && (!fil || v.situacao === fil));
+    const prox = L.filter(v => v.situacao === 'Agendada' && v.data >= hoje).sort((a, b) => (a.data < b.data ? -1 : 1));
+    const ant = L.filter(v => !(v.situacao === 'Agendada' && v.data >= hoje)).sort((a, b) => (a.data > b.data ? -1 : 1));
+    $('svProximas').innerHTML = prox.length ? prox.map(linhaVisita).join('') : '<div class="vazio">Nenhuma visita agendada.</div>';
+    $('svAnteriores').innerHTML = ant.length ? ant.map(linhaVisita).join('') : '<div class="vazio">Nenhuma visita anterior.</div>';
+  }
+  $('svNova').onclick = () => formVisita(null);
+  ['svProximas', 'svAnteriores'].forEach(id => $(id).addEventListener('click', ev => {
+    if (ev.target.closest('a')) return;
+    const c = ev.target.closest('[data-sv]'); if (c) formVisita(T.sst.visitas.find(v => v.id === c.dataset.sv));
+  }));
+  function formVisita(v) {
+    const novo = !v; v = v || { data: App.base.hoje, local: $('svLocal').value };
+    abrirDialogo('<h2>' + (novo ? 'Agendar visita técnica' : 'Visita técnica ' + esc(v.id)) + '</h2>' +
+      (v.situacao && v.situacao !== 'Agendada' ? '<div class="aviso ' + (v.situacao === 'Realizada' ? 'ok' : 'neutro') + '">' + esc(v.situacao) +
+        (v.situacao === 'Realizada' ? ' em ' + dBr(v.realizadaEm) : ' — ' + esc(v.motivoCancel)) + '</div>' : '') +
+      '<div class="linha"><div><label>Data</label><input type="date" id="vfData" value="' + esc(v.data) + '"></div><div><label>Fazenda</label><select id="vfLocal"><option value="">Escolha…</option>' + fazOps(v.local) + '</select></div></div>' +
+      '<div class="linha"><div>' + campo('vfTec', 'Técnico / empresa', v.tecnico || '') + '</div><div><label>Motivo</label><select id="vfMotivo"><option value="">Escolha…</option>' +
+        T.sst.motivos.map(m => '<option' + (m === v.motivo ? ' selected' : '') + '>' + esc(m) + '</option>').join('') + '</select></div></div>' +
+      '<label>Descrição</label><input id="vfDesc" value="' + esc(v.descricao || '') + '">' +
+      (!novo && v.situacao !== 'Cancelada' ? '<h3>Realização</h3>' +
+        '<div class="linha"><div><label>Realizada em</label><input type="date" id="vfReal" value="' + esc(v.realizadaEm || v.data) + '"></div><div></div></div>' +
+        '<label>Apontamentos do técnico (o que precisa ser feito)</label><textarea id="vfAp" rows="3">' + esc(v.apontamentos || '') + '</textarea>' +
+        (v.relatorio ? '<div style="margin:6px 0"><a class="btn sec pequeno" target="_blank" rel="noopener" href="' + esc(v.relatorio) + '">Relatório atual</a></div>' : '') +
+        '<label>' + (v.relatorio ? 'Trocar o relatório' : 'Relatório da visita') + ' (PDF, JPG ou PNG — até 10 MB)</label><input type="file" id="vfArq" accept="application/pdf,image/jpeg,image/png">' : '') +
+      '<div class="acoes"><button class="btn" id="vfSalvar">' + (novo ? 'Agendar' : 'Salvar dados') + '</button>' +
+      (!novo && v.situacao !== 'Cancelada' ? '<button class="btn" id="vfRealizar">' + (v.situacao === 'Realizada' ? 'Salvar realização' : 'Marcar como realizada') + '</button>' : '') +
+      (!novo && v.situacao === 'Agendada' ? '<button class="btn perigo" id="vfCancelar">Cancelar visita</button>' : '') +
+      '<button class="btn sec" type="button" data-fechar>Fechar</button></div>');
+    const dados = () => ({ id: v.id, data: $('vfData').value, local: $('vfLocal').value, tecnico: $('vfTec').value, motivo: $('vfMotivo').value, descricao: $('vfDesc').value });
+    $('vfSalvar').onclick = async () => { await executar('sstSalvarVisita', [dados()], novo ? 'Visita agendada' : 'Visita salva', ['trein', 'resumo']); fecharDialogo(); };
+    if ($('vfRealizar')) $('vfRealizar').onclick = async () => {
+      let arquivo; try { arquivo = await arquivoDe('vfArq'); } catch (e) { return; }
+      await executar('sstSalvarVisita', [dados()]);
+      await executar('sstBaixaVisita', [v.id, { situacao: 'Realizada', realizadaEm: $('vfReal').value, apontamentos: $('vfAp').value, arquivo: arquivo }],
+        arquivo ? 'Visita realizada e relatório anexado' : 'Visita marcada como realizada', ['trein', 'resumo']);
+      fecharDialogo();
+    };
+    if ($('vfCancelar')) $('vfCancelar').onclick = async () => {
+      const motivo = prompt('Cancelar esta visita.\nInforme o motivo:'); if (!motivo) return;
+      await executar('sstBaixaVisita', [v.id, { situacao: 'Cancelada', motivo: motivo }], 'Visita cancelada', ['trein', 'resumo']);
+      fecharDialogo();
+    };
+  }
+
+  /* ---------- SST: laudos (cada fazenda tem os seus; 365 dias a partir da assinatura) ---------- */
+  const SL_CHIP = { vigente: ['valido', 'vigente'], vence: ['vencendo', 'vence em breve'], vencido: ['vencido', 'vencido'] };
+  $('slLocal').onchange = desenharLaudos;
+  function desenharLaudos() {
+    if (!T) return;
+    $('slValidade').textContent = T.sst.validadeLaudo;
+    const loc = $('slLocal').value;
+    const locais = App.base.locais.filter(l => l.ativo && (!loc || l.id === loc) && (l.tipo === 'Fazenda' || T.sst.laudos.some(x => x.local === l.id)));
+    const tipos = T.sst.tiposLaudo.map(t => t.tipo).concat(T.sst.laudos.map(x => x.tipo).filter(t => !T.sst.tiposLaudo.some(y => y.tipo === t)))
+      .filter((t, i, a) => a.indexOf(t) === i);
+    $('slGrade').innerHTML = locais.map(l => '<div class="cartao"><h2>' + esc(l.nome) + '</h2>' + tipos.map(t => {
+      const x = T.sst.laudos.find(y => y.local === l.id && y.tipo === t), nome = (T.sst.tiposLaudo.find(y => y.tipo === t) || {}).nome || '';
+      if (!x) return '<div class="tr-curso"><div class="cab"><div><b>' + esc(t) + '</b> <span class="chip">não cadastrado</span><small style="display:block;color:var(--suave)">' + esc(nome) + '</small></div>' +
+        '<div><button class="btn sec pequeno" type="button" data-sl-novo="' + esc(l.id + '|' + t) + '">Subir</button></div></div></div>';
+      const at = x.registros[0], chip = SL_CHIP[x.status] || ['', x.status];
+      return '<div class="tr-curso"><div class="cab"><div><b>' + esc(t) + '</b> <span class="chip ' + chip[0] + '">' + chip[1] + '</span><small style="display:block;color:var(--suave)">' + esc(nome) +
+        ' · assinado em ' + dBr(at.assinatura) + ' · vence em ' + dBr(x.vencimento) + (at.responsavel ? ' · ' + esc(at.responsavel) : '') + '</small></div>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap"><a class="btn sec pequeno" target="_blank" rel="noopener" href="' + esc(at.arquivo) + '">Laudo atual</a>' +
+        '<button class="btn sec pequeno" type="button" data-sl-novo="' + esc(l.id + '|' + t) + '">Subir novo</button></div></div>' +
+        '<details style="margin-top:6px"><summary style="cursor:pointer;color:var(--brand);font-weight:650;font-size:13px">Histórico (' + x.registros.length + ')</summary>' +
+        x.registros.map(r => '<div class="lista-item" style="cursor:default"><div style="min-width:0">Assinado em ' + dBr(r.assinatura) + '<small>' + esc([r.responsavel, r.obs, 'lançado ' + r.lancado].filter(Boolean).join(' · ')) + '</small></div>' +
+          '<div style="display:flex;gap:6px"><a class="btn sec pequeno" target="_blank" rel="noopener" href="' + esc(r.arquivo) + '">Abrir</a>' +
+          (App.base.pode.estornar ? '<button class="btn sec pequeno" type="button" data-sl-excluir="' + esc(r.id) + '">Excluir</button>' : '') + '</div></div>').join('') + '</details></div>';
+    }).join('') + '</div>').join('') || '<div class="cartao vazio">Nenhuma fazenda.</div>';
+  }
+  $('slNovo').onclick = () => formLaudo($('slLocal').value, '');
+  $('slGrade').addEventListener('click', async ev => {
+    const n = ev.target.closest('[data-sl-novo]'), ex = ev.target.closest('[data-sl-excluir]');
+    if (n) { const p = n.dataset.slNovo.split('|'); return formLaudo(p[0], p[1]); }
+    if (ex) {
+      const motivo = prompt('Excluir este laudo (o arquivo não é apagado).\nInforme o motivo:', 'Enviado errado'); if (!motivo) return;
+      await executar('sstExcluirLaudo', [ex.dataset.slExcluir, motivo], 'Laudo excluído', ['trein', 'resumo']);
+    }
+  });
+  function formLaudo(local, tipo) {
+    abrirDialogo('<h2>Subir laudo</h2>' +
+      '<div class="linha"><div><label>Fazenda</label><select id="lfLocal"><option value="">Escolha…</option>' + fazOps(local) + '</select></div>' +
+      '<div><label>Tipo</label><select id="lfTipo"><option value="">Escolha…</option>' + T.sst.tiposLaudo.map(t => '<option value="' + t.tipo + '"' + (t.tipo === tipo ? ' selected' : '') + '>' + t.tipo + ' — ' + esc(t.nome) + '</option>').join('') + '</select></div></div>' +
+      '<div class="linha"><div><label>Data de assinatura</label><input type="date" id="lfAss"></div><div>' + campo('lfResp', 'Responsável técnico', '') + '</div></div>' +
+      '<label>Observação</label><input id="lfObs">' +
+      '<label>Arquivo do laudo (PDF — até 10 MB)</label><input type="file" id="lfArq" accept="application/pdf,image/jpeg,image/png">' +
+      '<div class="aviso neutro">Validade: ' + T.sst.validadeLaudo + ' dias a partir da data de assinatura. O laudo anterior da mesma fazenda e tipo vai para o histórico.</div>' + botoes);
+    $('fSalvar').onclick = async () => {
+      let arquivo; try { arquivo = await arquivoDe('lfArq'); } catch (e) { return; }
+      if (!arquivo) return toast('Anexe o arquivo do laudo');
+      await executar('sstSalvarLaudo', [{ local: $('lfLocal').value, tipo: $('lfTipo').value, assinatura: $('lfAss').value, responsavel: $('lfResp').value, obs: $('lfObs').value, arquivo: arquivo }],
+        'Laudo salvo', ['trein', 'resumo']);
+      fecharDialogo();
+    };
+  }
 })();
 </script>
 

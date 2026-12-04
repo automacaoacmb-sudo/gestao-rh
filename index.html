@@ -553,6 +553,10 @@ function criarPadAssinatura(caixa) {
   </section>
 
   <!-- Módulo EPI: telas (o comportamento fica em Epi_Script.html) -->
+<style>
+  .epi-acoes { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 0 0 12px; }
+  .epi-acoes .ativo { box-shadow: inset 0 0 0 2px var(--brand); }
+</style>
 <nav class="nav-modulo escondido" data-modulo="epi">
   <button data-tela="inicio"><b>▣</b>Estoque</button>
   <button data-tela="entregar"><b>✋</b>Lançar</button>
@@ -561,12 +565,12 @@ function criarPadAssinatura(caixa) {
 </nav>
 
 <section class="tela escondido" id="tela-epi-inicio">
-  <div class="sub"><button type="button" data-epi-ir="inicio" class="ativo">Saldos</button><button type="button" data-epi-ir="transferir">Transferir</button><button type="button" data-epi-ir="entrada">Importar NF</button></div>
+  <div class="epi-acoes"><span style="flex:1"></span><button class="btn pequeno" type="button" data-epi-ir="transferir">⇄ Transferir</button><button class="btn sec pequeno" type="button" data-epi-ir="entrada">⇩ Importar NF</button><button class="btn sec pequeno escondido epi-ajustar" type="button">± Ajustar inventário</button></div>
   <div class="resumo" id="epiResumo"></div>
   <div id="epiAgro1Aviso"></div>
   <div class="cartao">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0">Saldos</h2>
-      <div style="display:flex;gap:6px"><button class="btn sec pequeno escondido" id="saldoAjuste" type="button">Ajuste de inventário</button><button class="btn sec pequeno" id="saldoExcel" type="button">⇩ Excel</button></div></div>
+      <div style="display:flex;gap:6px"><button class="btn sec pequeno" id="saldoExcel" type="button">⇩ Excel</button></div></div>
     <div class="linha">
       <div><label>Local</label><select id="saldoLocal"></select></div>
       <div><label>Buscar EPI</label><input id="saldoBusca" placeholder="ex.: luva"></div>
@@ -576,7 +580,7 @@ function criarPadAssinatura(caixa) {
 </section>
 
 <section class="tela escondido" id="tela-epi-entrada">
-  <div class="sub"><button type="button" data-epi-ir="inicio">Saldos</button><button type="button" data-epi-ir="transferir">Transferir</button><button type="button" data-epi-ir="entrada" class="ativo">Importar NF</button></div>
+  <div class="epi-acoes"><button class="btn sec pequeno" type="button" data-epi-ir="inicio">✕ Fechar</button><span style="flex:1"></span><button class="btn pequeno" type="button" data-epi-ir="transferir">⇄ Transferir</button><button class="btn sec pequeno" type="button" data-epi-ir="entrada">⇩ Importar NF</button><button class="btn sec pequeno escondido epi-ajustar" type="button">± Ajustar inventário</button></div>
   <div class="cartao">
     <h2>Importar NF — entrada no escritório</h2>
     <p style="color:var(--suave);font-size:14px;margin:0 0 8px">Notas de compra do Agro1, XML da nota ou, se não tiver nenhum dos dois, preencha à mão.</p>
@@ -600,7 +604,7 @@ function criarPadAssinatura(caixa) {
 </section>
 
 <section class="tela escondido" id="tela-epi-transferir">
-  <div class="sub"><button type="button" data-epi-ir="inicio">Saldos</button><button type="button" data-epi-ir="transferir" class="ativo">Transferir</button><button type="button" data-epi-ir="entrada">Importar NF</button></div>
+  <div class="epi-acoes"><button class="btn sec pequeno" type="button" data-epi-ir="inicio">✕ Fechar</button><span style="flex:1"></span><button class="btn pequeno" type="button" data-epi-ir="transferir">⇄ Transferir</button><button class="btn sec pequeno" type="button" data-epi-ir="entrada">⇩ Importar NF</button><button class="btn sec pequeno escondido epi-ajustar" type="button">± Ajustar inventário</button></div>
   <div class="cartao">
     <h2>Transferir do escritório para a fazenda</h2>
     <div class="linha">
@@ -2254,6 +2258,7 @@ function formLocal(l) {
   }
 
   function ir(tela) {
+    document.querySelectorAll('.epi-acoes [data-epi-ir]').forEach(b => b.classList.toggle('ativo', b.dataset.epiIr === tela && tela !== 'inicio'));
     App.mostrar('epi-' + tela, 'EPIs');
     if (tela === 'entrada' && !$('entItens').children.length) novoItemEntrada();
     if (tela === 'transferir' && !$('trItens').children.length) novoItemTransf();
@@ -2390,7 +2395,7 @@ function formLocal(l) {
 
   /* ---------- Início ---------- */
   /* ---------- Ajuste de inventário (contagem física) ---------- */
-  $('saldoAjuste').onclick = () => formAjuste($('saldoLocal').value || 'ESC');
+  document.addEventListener('click', ev => { if (ev.target.closest('.epi-ajustar')) formAjuste(App.atual === 'epi-inicio' ? ($('saldoLocal').value || 'ESC') : 'ESC'); });
   function formAjuste(loc) {
     const B = App.base;
     const lista = E.epis.filter(e => e.ativo).sort((x, y) => nomeEpi(x).localeCompare(nomeEpi(y)));
@@ -2417,7 +2422,7 @@ function formLocal(l) {
   }
 
   function desenharInicio() {
-    $('saldoAjuste').classList.toggle('escondido', !App.base.pode.inventario);
+    document.querySelectorAll('.epi-ajustar').forEach(b => b.classList.toggle('escondido', !App.base.pode.inventario));
     const trocas = E.trocas || [];
     const abaixo = E.epis.filter(e => e.ativo && e.minimo > 0 && saldo('ESC', e.id) < e.minimo);
     const emUso = {};

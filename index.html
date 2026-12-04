@@ -561,19 +561,12 @@ function criarPadAssinatura(caixa) {
 </nav>
 
 <section class="tela escondido" id="tela-epi-inicio">
+  <div class="sub"><button type="button" data-epi-ir="inicio" class="ativo">Saldos</button><button type="button" data-epi-ir="transferir">Transferir</button><button type="button" data-epi-ir="entrada">Importar NF</button></div>
   <div class="resumo" id="epiResumo"></div>
   <div id="epiAgro1Aviso"></div>
-  <div class="cartao" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-    <div><b>Movimentar estoque</b><small style="display:block;color:var(--suave)">Entrada no escritório, transferência para fazenda e ajuste de inventário.</small></div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap">
-      <button class="btn" type="button" data-epi-ir="transferir">⇄ Transferir para fazenda</button>
-      <button class="btn sec" type="button" data-epi-ir="entrada">＋ Entrada</button>
-      <button class="btn sec escondido" id="saldoAjuste" type="button">Ajuste de inventário</button>
-    </div>
-  </div>
   <div class="cartao">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0">Saldos</h2>
-      <div style="display:flex;gap:6px"><button class="btn sec pequeno" id="saldoExcel" type="button">⇩ Excel</button></div></div>
+      <div style="display:flex;gap:6px"><button class="btn sec pequeno escondido" id="saldoAjuste" type="button">Ajuste de inventário</button><button class="btn sec pequeno" id="saldoExcel" type="button">⇩ Excel</button></div></div>
     <div class="linha">
       <div><label>Local</label><select id="saldoLocal"></select></div>
       <div><label>Buscar EPI</label><input id="saldoBusca" placeholder="ex.: luva"></div>
@@ -583,9 +576,10 @@ function criarPadAssinatura(caixa) {
 </section>
 
 <section class="tela escondido" id="tela-epi-entrada">
-  <div class="acoes" style="margin:0 0 10px"><button class="btn sec pequeno" type="button" data-epi-ir="inicio">← Voltar ao estoque</button></div>
+  <div class="sub"><button type="button" data-epi-ir="inicio">Saldos</button><button type="button" data-epi-ir="transferir">Transferir</button><button type="button" data-epi-ir="entrada" class="ativo">Importar NF</button></div>
   <div class="cartao">
-    <h2>Entrada no escritório</h2>
+    <h2>Importar NF — entrada no escritório</h2>
+    <p style="color:var(--suave);font-size:14px;margin:0 0 8px">Notas de compra do Agro1, XML da nota ou, se não tiver nenhum dos dois, preencha à mão.</p>
     <div id="agro1Box"></div>
     <input type="hidden" id="entAgro1">
     <label>Tem o XML da nota? (opcional)</label>
@@ -606,7 +600,7 @@ function criarPadAssinatura(caixa) {
 </section>
 
 <section class="tela escondido" id="tela-epi-transferir">
-  <div class="acoes" style="margin:0 0 10px"><button class="btn sec pequeno" type="button" data-epi-ir="inicio">← Voltar ao estoque</button></div>
+  <div class="sub"><button type="button" data-epi-ir="inicio">Saldos</button><button type="button" data-epi-ir="transferir" class="ativo">Transferir</button><button type="button" data-epi-ir="entrada">Importar NF</button></div>
   <div class="cartao">
     <h2>Transferir do escritório para a fazenda</h2>
     <div class="linha">
@@ -1168,7 +1162,7 @@ const App = {
     }
     // Acesso rápido
     const rap = [];
-    if (temMod('epi')) rap.push(['epi-entregar', 'Lançar entrega ou devolução de EPI'], ['epi-transferir', 'Transferir EPI para fazenda'], ['epi-entrada', 'Entrada de EPI no escritório']);
+    if (temMod('epi')) rap.push(['epi-entregar', 'Lançar entrega ou devolução de EPI'], ['epi-transferir', 'Transferir EPI para fazenda'], ['epi-entrada', 'Importar NF de EPI']);
     if (temMod('dorm')) rap.push(['dorm-entrada', 'Entrada de morador'], ['dorm-itens', 'Entregar itens a morador']);
     if (B.pode.cadastros) rap.push(['novo-funcionario', 'Cadastrar funcionário']);
     rap.push(['assinaturas', 'Ver assinaturas pendentes']);
@@ -1218,9 +1212,9 @@ const TELAS = {
   modelos: ['Administração', 'Modelos de documentos', 'Versões dos textos usados nos lançamentos.'],
   senha: ['Minha conta', 'Trocar senha', ''],
   login: ['', 'Entrar', ''],
-  'epi-inicio': ['EPIs', 'Estoque de EPI', 'Saldos por local, estoque mínimo e situação dos CAs.'],
-  'epi-entrada': ['EPIs / Estoque', 'Entrada no escritório', 'Notas do Agro1, XML da nota ou lançamento manual.'],
-  'epi-transferir': ['EPIs / Estoque', 'Transferir para fazenda', 'Envio de EPIs do escritório para as fazendas.'],
+  'epi-inicio': ['EPIs', 'Estoque', 'Saldos por local, transferência para fazenda e importação de NF.'],
+  'epi-entrada': ['EPIs', 'Estoque', 'Importar NF: notas do Agro1, XML da nota ou lançamento manual.'],
+  'epi-transferir': ['EPIs', 'Estoque', 'Transferir do escritório para as fazendas.'],
   'epi-entregar': ['EPIs', 'Lançar', 'Entrega ou devolução ao funcionário, com assinatura.'],
   'epi-historico': ['EPIs', 'Histórico e fichas', 'Todos os lançamentos, com estorno.'],
   'epi-fichas': ['EPIs', 'Histórico e fichas', 'Ficha de EPI de cada funcionário em PDF, por ano.'],
@@ -2518,7 +2512,7 @@ function formLocal(l) {
   function desenharAgro1Notas() {
     const L = (E && E.agro1Notas) || [];
     $('epiAgro1Aviso').innerHTML = !L.length ? '' : '<div class="aviso" style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><span><b>' + L.length +
-      ' nota(s) de compra do Agro1</b> esperando conferência para entrar no estoque.</span><button class="btn pequeno" type="button" data-epi-ir="entrada">Conferir</button></div>';
+      ' nota(s) de compra do Agro1</b> esperando conferência para entrar no estoque.</span><button class="btn pequeno" type="button" data-epi-ir="entrada">Importar NF</button></div>';
     $('agro1Box').innerHTML = !L.length ? '' : '<div class="aviso neutro"><b>Notas do Agro1 aguardando conferência (' + L.length + ')</b>' +
       '<small style="display:block;margin-bottom:6px">Compras de EPI lidas do Agro1. Confira, ligue cada produto ao EPI (só na primeira vez) e lance a entrada.</small>' +
       L.map(n => '<div class="lista-item" style="cursor:default"><div style="min-width:0"><b>NF ' + esc(n.numero) + '</b> · ' + esc(dataBr(n.data)) + '<small>' + esc(n.fornecedor) + ' · ' +

@@ -543,7 +543,7 @@ function criarPadAssinatura(caixa) {
   </section>
 
   <!-- FICHA DO FUNCIONÁRIO (tudo numa tela só) -->
-  <section class="tela escondido" id="tela-funcionario"><div class="sub" id="fuAbas"><button data-aba="resumo" class="ativo">Resumo</button><button data-aba="trein" class="escondido" id="fuAbaTrein">Treinamentos</button><button data-aba="tempo">Linha do tempo</button><button data-aba="docs">Documentos</button></div><div id="fuConteudo"></div></section>
+  <section class="tela escondido" id="tela-funcionario"><div class="sub" id="fuAbas"><button data-aba="resumo" class="ativo">Resumo</button><button data-aba="trein" class="escondido" id="fuAbaTrein">Treinamentos e ASO</button><button data-aba="tempo">Linha do tempo</button><button data-aba="docs">Documentos</button></div><div id="fuConteudo"></div></section>
 
   <!-- FUNCIONÁRIOS (painel: ativos e inativos; abre a ficha com resumo, linha do tempo e documentos) -->
   <section class="tela escondido" id="tela-funcionarios">
@@ -851,6 +851,13 @@ function criarPadAssinatura(caixa) {
   .tr-curso .cab { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: flex-start; }
   .tr-cargos label { display: flex; gap: 8px; align-items: center; margin: 4px 0; font-weight: 500; }
   .tr-cargos input { width: auto; }
+  .sv-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 10px; }
+  .sv-cal .dia { min-height: 78px; border: 1px solid var(--borda); border-radius: 8px; padding: 4px; font-size: 12px; background: #fff; cursor: pointer; overflow: hidden; }
+  .sv-cal .dia.fora { background: #f6f8f7; color: #aab4ad; }
+  .sv-cal .dia.hoje { box-shadow: inset 0 0 0 2px var(--brand); }
+  .sv-cal .sem { font-size: 11px; color: var(--suave); text-align: center; font-weight: 650; }
+  .sv-cal .ev { display: block; margin-top: 3px; padding: 2px 4px; border-radius: 4px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @media (max-width: 760px) { .sv-cal .dia { min-height: 54px; } .sv-cal .ev { font-size: 0; height: 6px; } }
 </style>
 
 <nav class="nav-modulo escondido" data-modulo="trein">
@@ -896,14 +903,23 @@ function criarPadAssinatura(caixa) {
 </section>
 
 <section class="tela escondido" id="tela-trein-visitas">
-  <div class="epi-acoes"><span style="flex:1"></span><button class="btn pequeno" type="button" id="svNova">+ Agendar visita</button></div>
-  <div class="cartao">
-    <div class="linha">
-      <div><label>Fazenda</label><select id="svLocal"></select></div>
-      <div><label>Mostrar</label><select id="svFiltro"><option value="">Todas</option><option>Agendada</option><option>Realizada</option><option>Cancelada</option></select></div>
-    </div>
+  <div class="epi-acoes"><div class="sub" style="margin:0;border:0" id="svModo"><button type="button" data-sv-modo="lista" class="ativo">Lista</button><button type="button" data-sv-modo="cal">Calendário</button></div>
+    <span style="flex:1"></span><button class="btn sec pequeno" type="button" id="saNova">+ Ação</button><button class="btn pequeno" type="button" id="svNova">+ Agendar visita</button></div>
+  <div class="linha" style="margin-bottom:10px">
+    <div><label>Fazenda</label><select id="svLocal"></select></div>
+    <div><label>Mostrar visitas</label><select id="svFiltro"><option value="">Todas</option><option>Agendada</option><option>Realizada</option><option>Cancelada</option></select></div>
+  </div>
+  <div class="cartao"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><h2 style="margin:0">Plano de ação</h2>
+    <label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:500"><input type="checkbox" id="saConcluidas" style="width:auto"> mostrar concluídas</label></div>
+    <small style="color:var(--suave)">O que o técnico apontou nas visitas, com responsável e prazo. Atrasadas aparecem em Pendências.</small>
+    <div id="saLista" style="margin-top:8px"></div></div>
+  <div class="cartao" id="svListaCaixa">
     <h3>Próximas visitas</h3><div id="svProximas"></div>
     <h3>Anteriores</h3><div id="svAnteriores"></div>
+  </div>
+  <div class="cartao escondido" id="svCalCaixa">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><button class="btn sec pequeno" type="button" id="svCalAnt">‹</button><b id="svCalMes"></b><button class="btn sec pequeno" type="button" id="svCalProx">›</button></div>
+    <div class="sv-cal" id="svCal"></div>
   </div>
 </section>
 
@@ -1194,10 +1210,11 @@ const App = {
         h += stat('epi-inicio', 'EPI — atenção', '▣', alertas, partes.join(' · ') || 'estoque, trocas e CAs em dia', alertas > 0);
       }
       if (temMod('dorm')) h += stat('dorm-painel', 'Ocupação dos alojamentos', '▥', pct(ocup, vagas), ocup + ' de ' + vagas + ' vagas · ' + B.ambientes.ocupacoes.filter(o => o.tipo === 'Casa').length + ' em casas');
-      if (P.trein && temMod('trein')) h += stat('trein-situacao', 'SST', '🦺', P.trein.vencidos + P.trein.pendentes + P.trein.laudosVencidos,
+      if (P.trein && temMod('trein')) h += stat('trein-situacao', 'SST', '🦺', P.trein.vencidos + P.trein.pendentes + P.trein.laudosVencidos + (P.trein.acoesAtrasadas || 0),
         [P.trein.vencidos ? P.trein.vencidos + ' treinamento(s) vencido(s)' : '', P.trein.pendentes ? P.trein.pendentes + ' obrigatório(s) não feito(s)' : '',
-          P.trein.laudosVencidos ? P.trein.laudosVencidos + ' laudo(s) vencido(s)' : '', P.trein.visitas ? P.trein.visitas + ' aviso(s) de visita' : ''].filter(Boolean).join(' · ') || 'tudo em dia',
-        P.trein.vencidos + P.trein.pendentes + P.trein.laudosVencidos > 0);
+          P.trein.laudosVencidos ? P.trein.laudosVencidos + ' laudo(s) vencido(s)' : '', P.trein.acoesAtrasadas ? P.trein.acoesAtrasadas + ' ação(ões) atrasada(s)' : '',
+          P.trein.visitas ? P.trein.visitas + ' aviso(s) de visita/ação' : ''].filter(Boolean).join(' · ') || 'tudo em dia',
+        P.trein.vencidos + P.trein.pendentes + P.trein.laudosVencidos + (P.trein.acoesAtrasadas || 0) > 0);
       const G = P.agro1;
       h += stat('pendencias', 'Leitura do Agro1', '⇄', G ? G.em.slice(0, 5) : '—', G ? (G.novos + ' novo(s) · ' + G.alterados + ' alterado(s) · ' + G.conferir + ' para conferir' +
         (G.notas ? ' · ' + G.notas + ' nota(s) de EPI' : '') + (G.dias >= 2 ? ' · sem leitura há ' + G.dias + ' dias' : '')) : 'integração ainda não ligada', !!G && (G.dias >= 2 || G.conferir > 0));
@@ -1451,7 +1468,7 @@ function linhaPendencia(p, naFicha) {
   const acoes = { kit: b('kit', 'Entregar kit'), troca: b('troca', 'Entregar'), desligado: naFicha ? '' : b('ficha', 'Abrir ficha'), assinatura: naFicha ? '' : b('ficha', 'Abrir ficha'),
     moradia: b('alocar', 'Alocar') + b('fora', 'Mora fora', true), celular: b('editar', 'Cadastrar celular'), admissao: b('editar', 'Completar cadastro'), funcaoSemKit: b('kit-def', 'Definir kit'),
     adesao: b('ref', 'Colher'), adesaoPapel: naFicha ? '' : b('ficha', 'Abrir ficha'),
-    trein: b('trein', 'Registrar'), sstVisita: b('sstVisita', 'Abrir visita'), sstLaudo: b('sstLaudo', 'Subir laudo'),
+    trein: b('trein', 'Registrar'), sstVisita: b('sstVisita', 'Abrir visita'), sstAcao: b('sstAcao', 'Abrir ação'), sstLaudo: b('sstLaudo', 'Subir laudo'),
     agro1: (String(p.opcoes || '').indexOf('ativo') >= 0 ? b('agro1-Ativo', 'Está ativo') : '') + (String(p.opcoes || '').indexOf('inativo') >= 0 ? b('agro1-Inativo', 'Está inativo', true) : '') +
       b('agro1-Ignorar', 'Ignorar', true) }[p.tipo] || '';
   return '<div class="lista-item" style="cursor:default"><div style="flex:1;min-width:0">' + (p.nivel === 'vermelho' ? '🔴 ' : '🟡 ') + '<b>' + esc(p.titulo) + '</b>' +
@@ -1495,6 +1512,7 @@ document.addEventListener('click', async ev => {
   const acao = b.dataset.pe;
   if (acao === 'trein') return abrirFichaTreinamentos(p.funcId);
   if (acao === 'sstVisita') { await irPara('trein-visitas'); return App.modulos.trein.abrirVisita(p.ref); }
+  if (acao === 'sstAcao') { await irPara('trein-visitas'); return App.modulos.trein.abrirAcao(p.ref); }
   if (acao === 'sstLaudo') { await irPara('trein-laudos'); const x = String(p.ref).split('|'); return App.modulos.trein.novoLaudo(x[0], x[1]); }
   if (acao.indexOf('agro1-') === 0) {
     const dec = acao.slice(6);
@@ -3349,6 +3367,7 @@ function formLocal(l) {
     aplicar: aplicar,
     ir: t => ir(t),
     abrirVisita: id => { const v = T && T.sst.visitas.find(x => x.id === id); if (v) formVisita(v); },
+    abrirAcao: id => { const a = T && T.sst.acoes.find(x => x.id === id); if (a) formAcao(a); },
     novoLaudo: (local, tipo) => formLaudo(local, tipo),
     aoMudarBase() { if (T) montarSelects(); },
     catalogo: () => (T ? T.catalogo : []),
@@ -3420,7 +3439,7 @@ function formLocal(l) {
   function desenharCatalogo() {
     $('trNovoCurso').classList.toggle('escondido', !App.base.pode.cadastros);
     $('trCatalogo').innerHTML = T.catalogo.length ? T.catalogo.map(c => '<div class="lista-item"' + (App.base.pode.cadastros ? ' data-tr-curso="' + esc(c.codigo) + '"' : ' style="cursor:default"') + '><div style="min-width:0"><b>' +
-      esc(c.codigo) + ' — ' + esc(c.nome) + '</b>' + (c.ativo ? '' : ' <span class="chip">inativo</span>') + '<small>' + esc(c.nr) + ' · ' +
+      esc(c.codigo) + ' — ' + esc(c.nome) + '</b>' + (c.ativo ? '' : ' <span class="chip">inativo</span>') + (c.paraTodos ? ' <span class="chip">obrigatório para todos</span>' : '') + '<small>' + esc(c.nr) + ' · ' +
       (c.validade ? 'validade ' + c.validade + ' dias' : '<span style="color:var(--alerta)">sem validade</span>') + (c.carga ? ' · ' + esc(c.carga) : '') + (c.obs ? ' · ' + esc(c.obs) : '') + '</small></div></div>').join('')
       : '<div class="vazio">Nenhum treinamento no catálogo.</div>';
   }
@@ -3433,10 +3452,11 @@ function formLocal(l) {
       campo('tcNome', 'Nome do treinamento', c.nome || '') +
       '<div class="linha"><div>' + campo('tcVal', 'Validade (dias) — em branco = sem validade', c.validade || '', 'type="number" min="1"') + '</div><div>' + campo('tcCarga', 'Carga horária padrão', c.carga || '', 'placeholder="ex.: 08h00min"') + '</div></div>' +
       campo('tcObs', 'Observação (origem da validade, exigência…)', c.obs || '') +
-      '<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="tcAtivo" style="width:auto"' + (c.ativo ? ' checked' : '') + '> Ativo</label>' + botoes);
+      '<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="tcTodos" style="width:auto"' + (c.paraTodos ? ' checked' : '') + '> Obrigatório para todos os funcionários (ex.: ASO periódico)</label>' +
+      '<label style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="tcAtivo" style="width:auto"' + (c.ativo ? ' checked' : '') + '> Ativo</label>' + botoes);
     $('fSalvar').onclick = async () => {
       await executar('treinSalvarCurso', [{ novo: novo, codigo: $('tcCod').value, nr: $('tcNr').value, nome: $('tcNome').value, validade: $('tcVal').value,
-        carga: $('tcCarga').value, obs: $('tcObs').value, ativo: $('tcAtivo').checked }], 'Catálogo atualizado', BT);
+        carga: $('tcCarga').value, obs: $('tcObs').value, ativo: $('tcAtivo').checked, paraTodos: $('tcTodos').checked }], 'Catálogo atualizado', BT);
       fecharDialogo();
     };
   }
@@ -3481,6 +3501,8 @@ function formLocal(l) {
   }
   function desenharVisitas() {
     if (!T) return;
+    desenharAcoes();
+    if (svModo === 'cal') desenharCalendario();
     const loc = $('svLocal').value, fil = $('svFiltro').value, hoje = App.base.hoje;
     const L = T.sst.visitas.filter(v => (!loc || v.local === loc) && (!fil || v.situacao === fil));
     const prox = L.filter(v => v.situacao === 'Agendada' && v.data >= hoje).sort((a, b) => (a.data < b.data ? -1 : 1));
@@ -3489,12 +3511,86 @@ function formLocal(l) {
     $('svAnteriores').innerHTML = ant.length ? ant.map(linhaVisita).join('') : '<div class="vazio">Nenhuma visita anterior.</div>';
   }
   $('svNova').onclick = () => formVisita(null);
+
+  /* ---------- Plano de ação ---------- */
+  $('saNova').onclick = () => formAcao({ local: $('svLocal').value });
+  $('saConcluidas').onchange = () => desenharAcoes();
+  function linhaAcao(a) {
+    const hoje = App.base.hoje, atrasada = a.situacao === 'Aberta' && a.prazo < hoje;
+    const chip = a.situacao === 'Concluída' ? '<span class="chip valido">concluída</span>' : atrasada ? '<span class="chip vencido">atrasada</span>' : '<span class="chip vencendo">aberta</span>';
+    return '<div class="lista-item" data-sa="' + esc(a.id) + '"><div style="min-width:0"><b>' + esc(a.oque) + '</b> ' + chip + '<small>' + esc(App.nomeLocal(a.local)) +
+      (a.responsavel ? ' · resp. ' + esc(a.responsavel) : '') + ' · prazo ' + dBr(a.prazo) + (a.situacao === 'Concluída' ? ' · concluída em ' + dBr(a.concluidaEm) : '') + '</small></div></div>';
+  }
+  function desenharAcoes() {
+    const loc = $('svLocal').value, todas = $('saConcluidas').checked;
+    const L = T.sst.acoes.filter(a => (!loc || a.local === loc) && (todas || a.situacao === 'Aberta')).sort((x, y) => (x.situacao === 'Aberta') === (y.situacao === 'Aberta') ? (x.prazo < y.prazo ? -1 : 1) : x.situacao === 'Aberta' ? -1 : 1);
+    $('saLista').innerHTML = L.length ? L.map(linhaAcao).join('') : '<div class="vazio">Nenhuma ação em aberto. 👍</div>';
+  }
+  $('saLista').addEventListener('click', ev => { const c = ev.target.closest('[data-sa]'); if (c) formAcao(T.sst.acoes.find(a => a.id === c.dataset.sa)); });
+  function formAcao(a) {
+    const novo = !a.id, v = a.visita ? T.sst.visitas.find(x => x.id === a.visita) : null;
+    abrirDialogo('<h2>' + (novo ? 'Nova ação' : 'Ação ' + esc(a.id)) + '</h2>' +
+      (v ? '<div class="aviso neutro">Da visita de ' + dBr(v.data) + ' · ' + esc(App.nomeLocal(v.local)) + ' · ' + esc(v.tecnico) + '</div>' : '') +
+      '<label>O que precisa ser feito</label><input id="afOque" value="' + esc(a.oque || '') + '">' +
+      '<div class="linha">' + (v ? '' : '<div><label>Fazenda</label><select id="afLocal"><option value="">Escolha…</option>' + fazOps(a.local) + '</select></div>') +
+      '<div>' + campo('afResp', 'Responsável', a.responsavel || '') + '</div><div><label>Prazo</label><input type="date" id="afPrazo" value="' + esc(a.prazo || '') + '"></div></div>' +
+      (!novo && a.situacao === 'Concluída' ? '<div class="aviso ok">Concluída em ' + dBr(a.concluidaEm) + ': ' + esc(a.resolucao) + '</div>' + (a.evidencia ? '<a class="btn sec pequeno" target="_blank" rel="noopener" href="' + esc(a.evidencia) + '">Evidência</a>' : '') : '') +
+      (!novo && a.situacao === 'Aberta' ? '<h3>Concluir</h3><label>Como foi resolvido</label><input id="afRes"><div class="linha"><div><label>Concluída em</label><input type="date" id="afConc" value="' + esc(App.base.hoje) + '"></div>' +
+        '<div><label>Evidência (foto ou PDF, opcional)</label><input type="file" id="afArq" accept="application/pdf,image/jpeg,image/png"></div></div>' : '') +
+      '<div class="acoes"><button class="btn" id="afSalvar">' + (novo ? 'Criar ação' : 'Salvar') + '</button>' +
+      (!novo && a.situacao === 'Aberta' ? '<button class="btn" id="afConcluir">Concluir</button><button class="btn sec" id="afCancelar">Cancelar ação</button>' : '') +
+      (!novo && a.situacao === 'Concluída' ? '<button class="btn sec" id="afReabrir">Reabrir</button>' : '') + '<button class="btn sec" type="button" data-fechar>Fechar</button></div>');
+    const dados = () => ({ id: a.id, visita: a.visita || '', local: v ? v.local : $('afLocal').value, oque: $('afOque').value, responsavel: $('afResp').value, prazo: $('afPrazo').value });
+    const voltar = () => { fecharDialogo(); if (v) formVisita(T.sst.visitas.find(x => x.id === v.id)); };
+    $('afSalvar').onclick = async () => { await executar('sstSalvarAcao', [dados()], novo ? 'Ação criada' : 'Ação salva', ['trein', 'resumo']); voltar(); };
+    if ($('afConcluir')) $('afConcluir').onclick = async () => {
+      let arquivo; try { arquivo = await arquivoDe('afArq'); } catch (e) { return; }
+      await executar('sstBaixaAcao', [a.id, { situacao: 'Concluída', resolucao: $('afRes').value, concluidaEm: $('afConc').value, arquivo: arquivo }], 'Ação concluída', ['trein', 'resumo']); voltar();
+    };
+    if ($('afCancelar')) $('afCancelar').onclick = async () => { if (!confirm('Cancelar esta ação?')) return; await executar('sstBaixaAcao', [a.id, { situacao: 'Cancelada' }], 'Ação cancelada', ['trein', 'resumo']); voltar(); };
+    if ($('afReabrir')) $('afReabrir').onclick = async () => { await executar('sstBaixaAcao', [a.id, { situacao: 'Aberta' }], 'Ação reaberta', ['trein', 'resumo']); voltar(); };
+  }
+
+  /* ---------- Calendário das visitas ---------- */
+  let svModo = 'lista', svMes = null;
+  document.querySelectorAll('#svModo [data-sv-modo]').forEach(b => b.onclick = () => {
+    svModo = b.dataset.svModo;
+    document.querySelectorAll('#svModo button').forEach(x => x.classList.toggle('ativo', x === b));
+    $('svListaCaixa').classList.toggle('escondido', svModo !== 'lista');
+    $('svCalCaixa').classList.toggle('escondido', svModo !== 'cal');
+    desenharVisitas();
+  });
+  $('svCalAnt').onclick = () => { svMes.setMonth(svMes.getMonth() - 1); desenharCalendario(); };
+  $('svCalProx').onclick = () => { svMes.setMonth(svMes.getMonth() + 1); desenharCalendario(); };
+  const MESES_NOME = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+  const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  function desenharCalendario() {
+    if (!svMes) { const h = App.base.hoje.split('-'); svMes = new Date(Number(h[0]), Number(h[1]) - 1, 1); }
+    $('svCalMes').textContent = MESES_NOME[svMes.getMonth()] + ' ' + svMes.getFullYear();
+    const loc = $('svLocal').value, fil = $('svFiltro').value;
+    const vis = T.sst.visitas.filter(v => (!loc || v.local === loc) && (!fil || v.situacao === fil));
+    const ini = new Date(svMes); ini.setDate(1 - ini.getDay());
+    const cor = { Agendada: 'background:#fff4d6;color:#8a5a00', Realizada: 'background:#e7f4ea;color:#1f6b3a', Cancelada: 'background:#f1f3f2;color:#8a948d;text-decoration:line-through' };
+    let h = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map(d => '<div class="sem">' + d + '</div>').join('');
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(ini); d.setDate(ini.getDate() + i);
+      const k = iso(d), doDia = vis.filter(v => v.data === k);
+      h += '<div class="dia' + (d.getMonth() !== svMes.getMonth() ? ' fora' : '') + (k === App.base.hoje ? ' hoje' : '') + '" data-sv-dia="' + k + '"><b>' + d.getDate() + '</b>' +
+        doDia.map(v => '<span class="ev" style="' + (cor[v.situacao] || '') + '" data-sv-ev="' + esc(v.id) + '" title="' + esc(App.nomeLocal(v.local) + ' · ' + v.motivo + ' · ' + v.tecnico) + '">' + esc(App.nomeLocal(v.local).replace(/^Fazenda /, '')) + '</span>').join('') + '</div>';
+    }
+    $('svCal').innerHTML = h;
+  }
+  $('svCal').addEventListener('click', ev => {
+    const e = ev.target.closest('[data-sv-ev]'); if (e) return formVisita(T.sst.visitas.find(v => v.id === e.dataset.svEv));
+    const d = ev.target.closest('[data-sv-dia]'); if (d) formVisita(null, d.dataset.svDia);
+  });
   ['svProximas', 'svAnteriores'].forEach(id => $(id).addEventListener('click', ev => {
     if (ev.target.closest('a')) return;
     const c = ev.target.closest('[data-sv]'); if (c) formVisita(T.sst.visitas.find(v => v.id === c.dataset.sv));
   }));
-  function formVisita(v) {
-    const novo = !v; v = v || { data: App.base.hoje, local: $('svLocal').value };
+  function formVisita(v, dataNova) {
+    const novo = !v; v = v || { data: dataNova || App.base.hoje, local: $('svLocal').value };
+    const acoesDaVisita = novo ? [] : T.sst.acoes.filter(a => a.visita === v.id);
     abrirDialogo('<h2>' + (novo ? 'Agendar visita técnica' : 'Visita técnica ' + esc(v.id)) + '</h2>' +
       (v.situacao && v.situacao !== 'Agendada' ? '<div class="aviso ' + (v.situacao === 'Realizada' ? 'ok' : 'neutro') + '">' + esc(v.situacao) +
         (v.situacao === 'Realizada' ? ' em ' + dBr(v.realizadaEm) : ' — ' + esc(v.motivoCancel)) + '</div>' : '') +
@@ -3507,11 +3603,15 @@ function formLocal(l) {
         '<label>Apontamentos do técnico (o que precisa ser feito)</label><textarea id="vfAp" rows="3">' + esc(v.apontamentos || '') + '</textarea>' +
         (v.relatorio ? '<div style="margin:6px 0"><a class="btn sec pequeno" target="_blank" rel="noopener" href="' + esc(v.relatorio) + '">Relatório atual</a></div>' : '') +
         '<label>' + (v.relatorio ? 'Trocar o relatório' : 'Relatório da visita') + ' (PDF, JPG ou PNG — até 10 MB)</label><input type="file" id="vfArq" accept="application/pdf,image/jpeg,image/png">' : '') +
+      (!novo && v.situacao !== 'Cancelada' ? '<h3>Plano de ação desta visita</h3>' + (acoesDaVisita.length ? acoesDaVisita.map(linhaAcao).join('') : '<div class="vazio">Nenhuma ação ainda.</div>') +
+        '<div class="acoes" style="margin-top:6px"><button class="btn sec pequeno" type="button" id="vfAcao">+ Ação desta visita</button></div>' : '') +
       '<div class="acoes"><button class="btn" id="vfSalvar">' + (novo ? 'Agendar' : 'Salvar dados') + '</button>' +
       (!novo && v.situacao !== 'Cancelada' ? '<button class="btn" id="vfRealizar">' + (v.situacao === 'Realizada' ? 'Salvar realização' : 'Marcar como realizada') + '</button>' : '') +
       (!novo && v.situacao === 'Agendada' ? '<button class="btn perigo" id="vfCancelar">Cancelar visita</button>' : '') +
       '<button class="btn sec" type="button" data-fechar>Fechar</button></div>');
     const dados = () => ({ id: v.id, data: $('vfData').value, local: $('vfLocal').value, tecnico: $('vfTec').value, motivo: $('vfMotivo').value, descricao: $('vfDesc').value });
+    if ($('vfAcao')) $('vfAcao').onclick = () => formAcao({ visita: v.id, local: v.local });
+    document.querySelectorAll('#dlgCorpo [data-sa]').forEach(el => el.onclick = () => formAcao(T.sst.acoes.find(a => a.id === el.dataset.sa)));
     $('vfSalvar').onclick = async () => { await executar('sstSalvarVisita', [dados()], novo ? 'Visita agendada' : 'Visita salva', ['trein', 'resumo']); fecharDialogo(); };
     if ($('vfRealizar')) $('vfRealizar').onclick = async () => {
       let arquivo; try { arquivo = await arquivoDe('vfArq'); } catch (e) { return; }
